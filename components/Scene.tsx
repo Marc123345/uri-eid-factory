@@ -17,7 +17,6 @@ export const pins: (HTMLElement | null)[] = [];
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = (u: number) => u * u * (3 - 2 * u);
-const TANK_DX = [0, 1.7, 3.4];
 
 /** Camera stop for scene index i (0 hero, 1..7 bays, 8 closing). */
 function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3; tgt: THREE.Vector3 } {
@@ -29,11 +28,10 @@ function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3;
 }
 
 /** Where the batch tote stands for scene index i. */
-const toteX = (i: number) => (i <= 0 ? BAY_X[0] - 6 : i >= 8 ? BAY_X[6] + 7 : BAY_X[i - 1] + 0.9);
+const toteX = (i: number) => (i <= 0 ? BAY_X[0] - 2.6 : i >= 8 ? BAY_X[6] + 2.6 : BAY_X[i - 1] + 0.9); // ends stay inside the hall (walls at ±25)
 
 interface Parts {
   jars: THREE.Object3D[]; wheels: THREE.Object3D[]; tumblers: THREE.Object3D[];
-  hoist: THREE.Object3D | null; basket: THREE.Object3D | null; hoistX: number; basketY: number;
   sieves: { o: THREE.Object3D; x: number; z: number }[]; tables: { o: THREE.Object3D; x: number }[];
   rotors: { o: THREE.Object3D; w: number }[]; tote: THREE.Object3D | null;
 }
@@ -42,7 +40,7 @@ function Plant() {
   const gltf = useModel(modelUrl('plant'));
   const { gl, scene, camera } = useThree();
   const parts = useMemo<Parts>(() => {
-    const p: Parts = { jars: [], wheels: [], tumblers: [], hoist: null, basket: null, hoistX: 0, basketY: 0, sieves: [], tables: [], rotors: [], tote: null };
+    const p: Parts = { jars: [], wheels: [], tumblers: [], sieves: [], tables: [], rotors: [], tote: null };
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
@@ -62,8 +60,7 @@ function Plant() {
       if (n.startsWith('MILL_JAR')) p.jars.push(o);
       else if (n.startsWith('MILL_WHEEL')) p.wheels.push(o);
       else if (n.startsWith('TUMBLER')) p.tumblers.push(o);
-      else if (n === 'COAT_HOIST') { p.hoist = o; p.hoistX = o.position.x; }
-      else if (n === 'COAT_BASKET') { p.basket = o; p.basketY = o.position.y; }
+      else if (n.startsWith('STIRRER')) p.rotors.push({ o, w: 5 });
       else if (n.startsWith('SIEVE')) p.sieves.push({ o, x: o.position.x, z: o.position.z });
       else if (n.startsWith('TABLE')) p.tables.push({ o, x: o.position.x });
       else if (n === 'ROTOR_A') p.rotors.push({ o, w: 9 });
@@ -95,21 +92,6 @@ function Plant() {
       s.o.position.x = s.x + Math.cos(a) * 0.006 * k; s.o.position.z = s.z + Math.sin(a) * 0.006 * k;
     });
     parts.tables.forEach((s, i) => { s.o.position.x = s.x + Math.sin(t * 28 + i) * 0.006 * k; });
-    // nickel line: 4 s per tank (travel, lower, soak, raise), three tanks then back
-    if (parts.hoist && parts.basket) {
-      const c = (t * k) % 13.5;
-      const tank = Math.min(2, Math.floor(c / 4));
-      const u = c - tank * 4;
-      let x: number; let dip = 0;
-      if (c >= 12) x = TANK_DX[2] * (1 - smooth((c - 12) / 1.5));
-      else {
-        const from = tank === 0 ? 0 : TANK_DX[tank - 1];
-        x = u < 1 ? from + (TANK_DX[tank] - from) * smooth(u) : TANK_DX[tank];
-        dip = u < 1 ? 0 : u < 1.6 ? smooth((u - 1) / 0.6) : u < 3.2 ? 1 : 1 - smooth((u - 3.2) / 0.8);
-      }
-      parts.hoist.position.x = parts.hoistX + x;
-      parts.basket.position.y = parts.basketY - 0.62 * dip;
-    }
     if (parts.tote) {
       const p = Math.max(0, Math.min(8, drive.p));
       const i = Math.min(7, Math.floor(p)); const f = smooth(p - i);

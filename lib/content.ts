@@ -15,13 +15,13 @@ export const DEPARTMENTS: Department[] = [
     id: 'cleaning',
     name: 'Chemical Cleaning',
     body: 'Chemical washing strips surface impurities, processing dust and metallic residues, so the crystal surfaces are clean and hold better in the bond.',
-    bay: 'Stirred hotplate baths, fume hood, wash station',
+    bay: 'Hot acid baths under extraction, fume hood, acid-resistant wash station and acid store',
   },
   {
     id: 'coating',
     name: 'Nickel Coating',
     body: 'Grit is coated in-house with electroless nickel at the target weight percentage. The coating improves retention in metal and resin bonds and carries heat away from the cutting zone.',
-    bay: 'Electroless nickel baths, hoist line, drying oven',
+    bay: 'Stirred, heated electroless nickel reactors, rinse filter, weighing bench, drying oven',
   },
   {
     id: 'mesh',

@@ -64,6 +64,10 @@ SETTLE = mat('EID_Liquid_Settled', '#5b6066', 0.0, 0.5, alpha=0.9)
 GRIT = mat('EID_Diamond_Grit', '#3d4146', 0.6, 0.35)
 SCREEN = mat('EID_Screen', '#16233d', 0.1, 0.15, emit='#2c3c6c', estr=0.7)
 CHAMP = mat('EID_Champagne', '#d8d1c3', 0.2, 0.45)
+PP = mat('EID_PP', '#ecebe5', 0.0, 0.55)          # polypropylene: acid-resistant tanks, sinks, carboys
+PPG = mat('EID_PP_Grey', '#a9adaf', 0.0, 0.6)
+YEL = mat('EID_Safety_Yellow', '#e0ad12', 0.0, 0.45, coat=0.2)
+GRN = mat('EID_Safety_Green', '#1d7a4c', 0.0, 0.4, emit='#2fa86a', estr=0.6)
 
 STATIC = {i: [] for i in range(-1, 7)}   # -1 = hall
 MOVING = []
@@ -226,14 +230,14 @@ for k in range(4):
 # ------------------------------------------------------------------ 02 Chemical Cleaning
 BAY = 1
 x0 = BAY_X[1]
-# shelving bench along the back, two tiers of stirrer hotplates with flasks
-bench(x0 + 0.3, -3.9, 4.6, 0.75)
+# hot acid baths: two tiers of stirrer hotplates with flasks, under a full-length extraction canopy
+bench(x0 + 0.3, -3.9, 4.6, 0.75, top=PPG, body=PP)
 for tier, (y, zz) in enumerate(((0.9, -3.95), (1.92, -4.05))):
     if tier:
-        bx((4.6, 0.04, 0.5), (x0 + 0.3, y - 0.02, -4.0), BENCH)
+        bx((4.6, 0.04, 0.5), (x0 + 0.3, y - 0.02, -4.0), PPG)
         for sx in (-2.25, 0, 2.25):
-            bx((0.05, 1.05, 0.05), (x0 + 0.3 + sx, 1.42, -3.8), STEEL)
-            bx((0.05, 1.05, 0.05), (x0 + 0.3 + sx, 1.42, -4.22), STEEL)
+            bx((0.05, 1.05, 0.05), (x0 + 0.3 + sx, 1.42, -3.8), PP)
+            bx((0.05, 1.05, 0.05), (x0 + 0.3 + sx, 1.42, -4.22), PP)
     for k in range(6):
         x = x0 - 1.6 + k * 0.76
         bx((0.2, 0.1, 0.26), (x, y + 0.05, zz), PAINT, 0.012)
@@ -241,57 +245,111 @@ for tier, (y, zz) in enumerate(((0.9, -3.95), (1.92, -4.05))):
         # conical flask: glass shell + amber charge
         lathe([(0, 0), (0.095, 0), (0.1, 0.012), (0.05, 0.16), (0.022, 0.2), (0.022, 0.26), (0.026, 0.27)], x, y + 0.1, zz, GLASS, 28)
         lathe([(0, 0.004), (0.092, 0.004), (0.068, 0.1), (0, 0.1)], x, y + 0.1, zz, AMBER, 28)
+# extraction canopy over the bench, ducted up through the roof
+bx((4.8, 0.32, 0.95), (x0 + 0.3, 2.86, -3.95), PP, 0.02)
+bx((4.8, 0.04, 0.95), (x0 + 0.3, 2.69, -3.95), PPG)
+bx((4.8, 0.5, 0.04), (x0 + 0.3, 2.45, -3.47), PP)
+for sx in (-1.5, 1.5):
+    vcyl(0.13, 3.0, 4.6, x0 + 0.3 + sx, -4.0, PPG, 20)
 # fume hood on the left
 hx = x0 - 2.55
-bx((1.4, 0.9, 0.85), (hx, 0.45, -3.75), PAINT, 0.01)
-bx((1.42, 0.05, 0.87), (hx, 0.92, -3.75), BENCH)
+bx((1.4, 0.9, 0.85), (hx, 0.45, -3.75), PP, 0.01)
+bx((1.42, 0.05, 0.87), (hx, 0.92, -3.75), PPG)
 bx((1.4, 1.3, 0.08), (hx, 1.6, -4.15), PAINT)
 for sx in (-0.68, 0.68):
     bx((0.06, 1.3, 0.85), (hx + sx, 1.6, -3.75), PAINT)
 bx((1.4, 0.36, 0.85), (hx, 2.42, -3.75), PAINT, 0.01)
 bx((1.26, 0.62, 0.02), (hx, 1.6, -3.33), GLASS)
 bx((1.3, 0.05, 0.04), (hx, 1.29, -3.32), NAVY)
-vcyl(0.12, 2.6, 4.2, hx, -3.9, STEEL, 20)
-# wash island with sink
-bench(x0 + 0.6, -0.9, 2.6, 0.9)
-bx((0.7, 0.02, 0.5), (x0 + 1.3, 0.905, -0.9), STAIN)
-vcyl(0.015, 0.9, 1.25, x0 + 1.3, -1.25, STAIN, 12)
-bx((0.02, 0.02, 0.18), (x0 + 1.3, 1.25, -1.16), STAIN)
+vcyl(0.12, 2.6, 4.6, hx, -3.9, PPG, 20)
+# acid-resistant wash island: polypropylene body, sink and gooseneck taps
+bench(x0 + 0.6, -0.9, 2.6, 0.9, top=PP, body=PP)
+bx((0.72, 0.012, 0.52), (x0 + 1.3, 0.902, -0.9), PPG)
+bx((0.6, 0.004, 0.4), (x0 + 1.3, 0.91, -0.9), DARK)
+for dx in (-0.15, 0.15):
+    vcyl(0.018, 0.9, 1.28, x0 + 1.3 + dx, -1.25, PP, 12)
+    bx((0.03, 0.03, 0.2), (x0 + 1.3 + dx, 1.28, -1.16), PP)
+    vcyl(0.012, 1.2, 1.28, x0 + 1.3 + dx, -1.07, PP, 10)
 for k in range(4):
     lathe([(0, 0), (0.09, 0), (0.095, 0.012), (0.048, 0.15), (0.02, 0.19), (0.02, 0.25)], x0 - 0.3 + k * 0.3, 0.9, -0.85, GLASS, 24)
+# acid store: ventilated polypropylene cabinet, waste carboys beside it
+ax_ = x0 - 2.55
+bx((1.0, 1.15, 0.55), (ax_, 0.575, -1.1), PP, 0.015)
+bx((0.005, 1.0, 0.5), (ax_, 0.6, -0.822), PPG)
+for dx in (-0.06, 0.06):
+    bx((0.03, 0.22, 0.03), (ax_ + dx, 0.75, -0.81), DARK)
+bx((0.22, 0.22, 0.005), (ax_, 1.0, -0.821), YEL)
+vcyl(0.06, 1.15, 1.6, ax_ + 0.3, -1.2, PPG, 16)
+for k in range(3):
+    cx_ = ax_ - 0.32 + k * 0.32
+    bx((0.24, 0.36, 0.2), (cx_, 0.18, -0.45), PP, 0.03)
+    vcyl(0.035, 0.36, 0.42, cx_ + 0.06, -0.45, NAVY, 12)
 
 # ------------------------------------------------------------------ 03 Nickel Coating
 BAY = 2
 x0 = BAY_X[2]
-TANK_X = [x0 - 1.7, x0, x0 + 1.7]
-for k, x in enumerate(TANK_X):
-    z = -2.0
-    # stainless tank with a lip, nickel bath in the first two, rinse in the third
-    bx((1.3, 0.86, 1.0), (x, 0.43, z), STAIN, 0.01)
-    bx((1.22, 0.04, 0.92), (x, 0.88, z), NICKEL if k < 2 else CLOUD)
-    for (sx, sz, px, pz) in ((1.4, 0.06, 0, 0.52), (1.4, 0.06, 0, -0.52), (0.06, 1.1, 0.67, 0), (0.06, 1.1, -0.67, 0)):
-        bx((sx, 0.07, sz), (x + px, 0.93, z + pz), STEEL, 0.008)
-    # heater / control box on the front
-    bx((0.32, 0.36, 0.1), (x + 0.4, 0.55, z + 0.55), NAVY, 0.012)
-    bx((0.14, 0.08, 0.005), (x + 0.4, 0.62, z + 0.604), SCREEN)
-# gantry over the line
-for sx in (-2.75, 2.75):
-    for sz in (-2.75, -1.25):
-        bx((0.12, 2.9, 0.12), (x0 + sx, 1.45, sz), STRUCT)
-    bx((0.12, 0.12, 1.6), (x0 + sx, 2.9, -2.0), STRUCT)
-for sz in (-2.35, -1.65):
-    bx((5.6, 0.14, 0.1), (x0, 2.92, sz), NAVY)
-# hoist trolley + basket (child): site moves trolley along X, basket up/down
-hoist = [box('h', S(0.5, 0.22, 0.9), T(0, 0, 0), DARK, 0.02)]
-hoist.append(box('hm', S(0.24, 0.2, 0.24), T(0.16, 0.05, 0), NAVY, 0.02))
-H = mk('COAT_HOIST', hoist); H.location = T(TANK_X[0], 2.78, -2.0)
-bk = [box('bk', S(0.55, 0.42, 0.42), T(0, 0, 0), STEEL, 0.01)]
-bk.append(box('bkm', S(0.5, 0.36, 0.37), T(0, 0.04, 0), GRIT))
-for sx in (-0.25, 0.25):
-    bk.append(box('bh', S(0.02, 0.9, 0.02), T(sx, 0.62, 0), STEEL))
-bk.append(box('bt', S(0.6, 0.03, 0.05), T(0, 1.06, 0), STEEL))
-B = mk('COAT_BASKET', bk); B.location = T(TANK_X[0], 1.4, -2.0)
-parent_keep(B, H)
+# loose grit cannot hang in a basket: it is coated in stirred, heated reactors, then rinsed on a filter
+REACT_X = [x0 - 1.75, x0, x0 + 1.75]
+for k, x in enumerate(REACT_X):
+    z = -2.3
+    # stand: four legs and a top frame round the vessel
+    legs(x, z, 1.12, 1.12, 0.84, STRUCT, 0.06)
+    for (sx, sz, px, pz) in ((1.12, 0.06, 0, 0.53), (1.12, 0.06, 0, -0.53), (0.06, 1.12, 0.53, 0), (0.06, 1.12, -0.53, 0)):
+        bx((sx, 0.07, sz), (x + px, 0.84, z + pz), STRUCT)
+    # polypropylene vessel with a cone bottom and a drain valve; open top with the bath showing
+    lathe([(0, 0.34), (0.08, 0.34), (0.44, 0.64), (0.47, 0.68), (0.47, 1.36), (0, 1.36)], x, 0, z, PP, 48)
+    vcyl(0.452, 1.36, 1.372, x, z, NICKEL if k < 2 else CLOUD, 48)
+    keep(tube('rim', 0.452, 0.49, 1.3, 1.46, T(x, 0, z), 'z', 48, PPG))
+    bx((0.96, 0.05, 0.03), (x, 1.0, z + 0.47), NAVY)
+    vcyl(0.035, 0.16, 0.34, x, z, PPG, 16)
+    xcyl(0.03, x - 0.02, x + 0.3, 0.2, z, STAIN, 12)
+    bx((0.06, 0.12, 0.06), (x + 0.16, 0.28, z), DARK)
+    # bridge across the rim carrying the stirrer drive
+    for sx in (-0.53, 0.53):
+        bx((0.06, 0.7, 0.06), (x + sx, 1.19, z), STRUCT)
+    bx((1.12, 0.08, 0.14), (x, 1.56, z), STRUCT)
+    bx((0.22, 0.14, 0.22), (x, 1.67, z), DARK, 0.015)
+    vcyl(0.11, 1.74, 2.06, x, z, NAVY, 28, 0.01)
+    vcyl(0.115, 2.06, 2.1, x, z, DARK, 28)
+    # temperature and pH probes dipping into the bath
+    for (dx, dz) in ((0.3, -0.2), (-0.28, -0.24)):
+        vcyl(0.012, 1.0, 1.66, x + dx, z + dz, DARK, 10)
+        vcyl(0.022, 1.58, 1.66, x + dx, z + dz, NAVY, 12)
+    # stirrer: shaft, two-blade impeller and a bolted coupling, spun by the site
+    st = [cyl('st', 0.018, 0.66, 1.52, T(0, 0, 0), 'z', 16, STEEL),
+          box('bl', S(0.34, 0.03, 0.07), T(0, 0.72, 0), STEEL, 0.004),
+          box('bl2', S(0.07, 0.03, 0.34), T(0, 0.9, 0), STEEL, 0.004),
+          cyl('cp', 0.05, 1.44, 1.52, T(0, 0, 0), 'z', 20, DARK)]
+    for sx in (-1, 1):
+        st.append(box('bo', S(0.022, 0.04, 0.022), T(0.05 * sx, 1.48, 0), STEEL))
+    M = mk(f'STIRRER_{k}', st); M.location = T(x, 0, z)
+    # heater and controller on the front of the stand
+    bx((0.34, 0.4, 0.12), (x + 0.36, 0.5, z + 0.62), NAVY, 0.012)
+    bx((0.18, 0.08, 0.005), (x + 0.36, 0.6, z + 0.682), SCREEN)
+    bx((0.04, 0.04, 0.02), (x + 0.28, 0.42, z + 0.69), GRN)
+# heating-jacket water loop along the back of the reactors
+xcyl(0.028, REACT_X[0], REACT_X[2], 0.95, -2.95, STAIN, 12)
+for x in REACT_X:
+    vcyl(0.024, 0.95, 1.12, x, -2.95, STAIN, 12)
+    bx((0.05, 0.05, 0.22), (x, 1.12, -2.85), STAIN)
+# rinse filter: small vessel on legs with a filter plate and a receiver below
+fx, fz = x0 + 1.15, -0.55
+legs(fx, fz, 0.6, 0.6, 0.7, STRUCT, 0.04)
+bx((0.6, 0.05, 0.6), (fx, 0.7, fz), STRUCT)
+lathe([(0, 0.62), (0.12, 0.62), (0.28, 0.76), (0.3, 0.8), (0.3, 1.16), (0, 1.16)], fx, 0, fz, PP, 36)
+keep(tube('frim', 0.27, 0.31, 1.12, 1.2, T(fx, 0, fz), 'z', 36, PPG))
+vcyl(0.272, 1.14, 1.15, fx, fz, CLOUD, 36)
+vcyl(0.17, 0.0, 0.42, fx, fz, PP, 28, 0.02)
+vcyl(0.02, 0.42, 0.62, fx, fz, PPG, 10)
+# weighing bench: balance and beakers of coated grit
+bench(x0 - 1.3, -0.55, 1.7, 0.7)
+bx((0.3, 0.08, 0.34), (x0 - 1.75, 0.94, -0.58), PAINT, 0.01)
+vcyl(0.09, 0.98, 0.99, x0 - 1.75, -0.6, STAIN, 24)
+bx((0.12, 0.05, 0.005), (x0 - 1.75, 0.95, -0.408), SCREEN)
+for k in range(3):
+    bx_ = x0 - 1.3 + k * 0.26
+    lathe([(0, 0), (0.07, 0), (0.07, 0.14), (0.074, 0.15)], bx_, 0.9, -0.55, GLASS, 24)
+    vcyl(0.066, 0.905, 0.95, bx_, -0.55, GRIT, 24)
 # drying oven
 bx((1.0, 1.6, 0.8), (x0 + 2.3, 0.8, -4.0), PAINT, 0.02)
 bx((0.8, 1.1, 0.02), (x0 + 2.3, 0.9, -3.59), DARK)
@@ -299,7 +357,7 @@ bx((0.05, 0.4, 0.04), (x0 + 2.65, 0.95, -3.56), STEEL)
 bx((0.18, 0.08, 0.005), (x0 + 2.3, 1.5, -3.595), SCREEN)
 # chemical dosing drums
 for k in range(3):
-    vcyl(0.22, 0, 0.7, x0 - 2.6 + k * 0.5, -4.1, NAVY if k == 1 else PAINT, 24, 0.02)
+    vcyl(0.22, 0, 0.7, x0 - 2.6 + k * 0.5, -4.1, NAVY if k == 1 else PP, 24, 0.02)
 
 # ------------------------------------------------------------------ 04 Mesh Sorting & Tabling
 BAY = 3
@@ -464,8 +522,6 @@ for r in range(3):
 # ------------------------------------------------------------------ plant services and safety details
 BAY = -1
 RED = mat('EID_Safety_Red', '#b3261e', 0.0, 0.4, coat=0.3)
-YEL = mat('EID_Safety_Yellow', '#e0ad12', 0.0, 0.45, coat=0.2)
-GRN = mat('EID_Safety_Green', '#1d7a4c', 0.0, 0.4, emit='#2fa86a', estr=0.6)
 GALV = mat('EID_Galv', '#a9aeb2', 0.8, 0.5)
 # saw-cut joints in the concrete aisle
 for zj in (6.75,):
