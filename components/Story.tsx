@@ -21,7 +21,9 @@ function useTour() {
     const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     const to = (y: number) => window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
     let raf = 0, timer = 0, alive = true;
-    const stop = () => { if (alive) set({ touring: false }); };
+    // trackpad momentum from before the tour started keeps sending wheel events for a moment: ignore those
+    const started = performance.now();
+    const stop = () => { if (alive && performance.now() - started > 1500) set({ touring: false }); };
     const move = (i: number) => {
       const ys = stops();
       if (i >= ys.length) { stop(); return; }
@@ -53,6 +55,23 @@ function useTour() {
       removeEventListener('wheel', stop); removeEventListener('touchstart', stop); removeEventListener('keydown', keys);
     };
   }, [touring, set]);
+}
+
+/** Start the tour by itself once the hall has loaded, unless the visitor has already started moving around. */
+function useAutoplay() {
+  const ready = useUI((s) => s.ready);
+  const set = useUI((s) => s.set);
+  useEffect(() => {
+    if (!ready || drive.reduced || location.hash || scrollY > 40) return;
+    let moved = false;
+    const mark = () => { moved = true; };
+    const opts = { passive: true } as AddEventListenerOptions;
+    addEventListener('wheel', mark, opts); addEventListener('touchstart', mark, opts); addEventListener('keydown', mark); addEventListener('pointerdown', mark);
+    const t = window.setTimeout(() => {
+      if (!moved && scrollY <= 40 && useUI.getState().mode === 'scroll') set({ touring: true });
+    }, 1800);
+    return () => { clearTimeout(t); removeEventListener('wheel', mark); removeEventListener('touchstart', mark); removeEventListener('keydown', mark); removeEventListener('pointerdown', mark); };
+  }, [ready, set]);
 }
 
 function TourButton({ className = 'btn btn-line' }: { className?: string }) {
@@ -88,8 +107,8 @@ function Header() {
 function RouteBar() {
   const scene = useUI((s) => s.scene);
   const mode = useUI((s) => s.mode);
-  if (mode !== 'scroll') return null;
   const set = useUI((s) => s.set);
+  if (mode !== 'scroll') return null;
   const go = (i: number) => {
     set({ touring: false });
     document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ behavior: drive.reduced ? 'auto' : 'smooth' });
@@ -166,6 +185,7 @@ export default function Story() {
   const set = useUI((s) => s.set);
   const root = useRef<HTMLDivElement>(null);
   useTour();
+  useAutoplay();
 
   // scroll -> scene index: interpolate the viewport centre between section centres
   useEffect(() => {
@@ -212,7 +232,7 @@ export default function Story() {
             <p className="mt-4 text-[16px] leading-relaxed text-body">Follow one batch through the seven departments of the E.I.D process floor, from the mills to final inspection.</p>
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
               <TourButton className="btn btn-solid" />
-              <p className="text-[13px] text-mute">Plays all seven departments on its own. Or scroll, or pick one below.</p>
+              <p className="text-[13px] text-mute">The tour plays through all seven departments on its own. Scroll or pick a department below to take over.</p>
             </div>
             </div>
           </div>

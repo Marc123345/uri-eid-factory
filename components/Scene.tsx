@@ -279,7 +279,7 @@ export default function Scene() {
   return (
     <Canvas
       className="!fixed inset-0"
-      shadows="soft"
+      shadows
       dpr={[1, DPR_MAX]}
       camera={{ fov: 38, near: 0.5, far: 140, position: [-31, 16, 25] }}
       gl={{ antialias: AA, powerPreference: 'high-performance', stencil: false }}
