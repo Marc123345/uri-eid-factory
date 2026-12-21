@@ -1,0 +1,8 @@
+node_modules
+.next
+next-env.d.ts
+scripts/blender/out
+scripts/blender/__pycache__
+.env*
+*.tsbuildinfo
+.DS_Store
