@@ -9,6 +9,7 @@ import { modelUrl } from '@/lib/models';
 import { BAY_X, AISLE_Z } from '@/lib/content';
 import { drive, useUI } from '@/lib/state';
 import { BatchRenderer } from './Batch';
+import { applySurface } from '@/lib/surfaces';
 
 /** DOM pins (explore mode) register here; the render loop positions them. */
 export const pins: (HTMLElement | null)[] = [];
@@ -51,6 +52,7 @@ function Plant() {
           // solids are closed meshes: drawing their inside faces only adds overdraw and depth fights
           if (x.transparent) { x.depthWrite = false; (x as THREE.MeshStandardMaterial).envMapIntensity = 1.2; }
           else if (!m.name.startsWith('HALL') || x.name !== 'EID_Glass') x.side = THREE.FrontSide;
+          applySurface(x);
         }
       }
       const n = o.name;

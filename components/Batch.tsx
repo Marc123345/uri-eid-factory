@@ -1,22 +1,27 @@
 'use client';
-// The batch itself: procedural diamond crystals drawn into the panel the reader is looking at.
+// The batch itself: the diamond material at each stage, drawn into the panel the reader is looking at.
 // One extra pass in the main canvas (scissored to the panel's rectangle), so there is no second WebGL context
-// and no cost when no panel is on screen. Stage = scene index: 0 raw, 1..7 the departments.
+// and no cost when no panel is on screen. Stage = scene index: 0 rough, 1..7 the departments.
+//
+// Look references (Dec 2026 research): natural rough is frosted, colourless to yellow/brown/grey; crushed grit is
+// angular and glassy; cleaned grit is clear with strong facet glints; electroless nickel coats grit in a dark grey,
+// spiky ("barbed") layer; micron powder is light grey and settles out of a cloudy suspension; sub-micron powder is
+// separated by centrifuge into a pellet; QC checks shape under SEM, which renders greyscale with bright edges.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const BATCH_CAPTIONS = [
-  'Raw diamond',
-  'Crushed and shaped grit',
-  'Clean grit',
+  'Rough diamond before crushing',
+  'Crushed grit, shaped in the tumblers',
+  'Grit after chemical cleaning',
   'Nickel-coated grit',
-  'Grit sized by mesh',
-  'Micron powder, settling',
-  'Sub-micron powder',
-  'Inspected before release',
+  'Grit retained on a test sieve',
+  'Micron powder settling in columns',
+  'Sub-micron powder after the centrifuge',
+  'SEM check of the finished grade',
 ];
 
 /** DOM slot inside a panel: the renderer draws the batch for `stage` into this element's rectangle. */
@@ -29,159 +34,286 @@ export function BatchSlot({ stage }: { stage: number }) {
   );
 }
 
-// ------------------------------------------------------------------ geometry
+// ------------------------------------------------------------------ helpers
 function rng(seed: number) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const randDir = (r: () => number) => { const y = 2 * r() - 1, a = r() * 6.2832, s = Math.sqrt(1 - y * y); return v(Math.cos(a) * s, y, Math.sin(a) * s); };
+/** point on the unit L^p sphere in direction d (p=1 octahedron, 2 sphere, large = cube) */
+const lp = (d: THREE.Vector3, p: number) => d.clone().divideScalar(Math.pow(Math.abs(d.x) ** p + Math.abs(d.y) ** p + Math.abs(d.z) ** p, 1 / p));
 
-/** Natural octahedral crystal with uneven, slightly truncated corners. */
-function octa(r: () => number) {
-  const pts: THREE.Vector3[] = [];
-  const axes = [v(1, 0, 0), v(-1, 0, 0), v(0, 1, 0), v(0, -1, 0), v(0, 0, 1), v(0, 0, -1)];
-  for (const a of axes) {
-    const k = 0.78 + r() * 0.12; // truncation
-    for (const b of axes) if (Math.abs(a.dot(b)) < 0.5) pts.push(a.clone().multiplyScalar(k).addScaledVector(b, 1 - k + r() * 0.05));
-  }
-  const g = new ConvexGeometry(pts); g.scale(1 + r() * 0.25, 1 + r() * 0.2, 1 + r() * 0.25); return g;
+function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d')!);
+  const t = new THREE.CanvasTexture(cv); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
-/** Angular crushed shard. */
-function shard(r: () => number) {
+
+// ------------------------------------------------------------------ crystal shapes
+/** Natural rough: octahedra with uneven truncations, some rounded by resorption, the odd irregular lump. */
+function rough(r: () => number) {
+  const kind = r();
   const pts: THREE.Vector3[] = [];
-  const n = 7 + Math.floor(r() * 4);
-  for (let i = 0; i < n; i++) pts.push(v(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiply(v(1.25, 0.75, 0.9)));
+  if (kind < 0.5) {
+    const axes = [v(1, 0, 0), v(-1, 0, 0), v(0, 1, 0), v(0, -1, 0), v(0, 0, 1), v(0, 0, -1)];
+    for (const a of axes) { const k = 0.8 + r() * 0.14; for (const b of axes) if (Math.abs(a.dot(b)) < 0.5) pts.push(a.clone().multiplyScalar(k).addScaledVector(b, 1 - k + r() * 0.04)); }
+  } else {
+    const p = kind < 0.82 ? 1.25 + r() * 0.2 : 1.8; // rounded octahedron, or a lumpier irregular stone
+    for (let i = 0; i < 70; i++) pts.push(lp(randDir(r), p).multiplyScalar(0.94 + r() * (kind < 0.82 ? 0.06 : 0.22)));
+  }
+  const g = new ConvexGeometry(pts); g.scale(1 + r() * 0.3, 0.85 + r() * 0.25, 1 + r() * 0.3); g.computeVertexNormals(); return g;
+}
+/** Crushed: angular, sharp-edged shards. */
+function shard(r: () => number) {
+  const pts: THREE.Vector3[] = []; const n = 8 + Math.floor(r() * 5);
+  const ax = v(1.1 + r() * 0.6, 0.55 + r() * 0.3, 0.7 + r() * 0.3);
+  for (let i = 0; i < n; i++) pts.push(randDir(r).multiply(ax).multiplyScalar(0.7 + r() * 0.3));
   return new ConvexGeometry(pts);
 }
-/** Blocky, shaped grain (what tumbling aims for). */
+/** Tumbled / blocky grain: equant, corners knocked off. */
 function blocky(r: () => number) {
   const pts: THREE.Vector3[] = [];
-  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) pts.push(v(x * (0.55 + r() * 0.15), y * (0.55 + r() * 0.15), z * (0.55 + r() * 0.15)));
-  for (const a of [v(1, 0, 0), v(-1, 0, 0), v(0, 1, 0), v(0, -1, 0), v(0, 0, 1), v(0, 0, -1)]) pts.push(a.multiplyScalar(0.8 + r() * 0.1));
-  return new ConvexGeometry(pts);
+  const p = 2.6 + r() * 1.4;
+  for (let i = 0; i < 26; i++) pts.push(lp(randDir(r), p).multiplyScalar(0.95 + r() * 0.08));
+  const g = new ConvexGeometry(pts); g.scale(0.9 + r() * 0.2, 0.85 + r() * 0.2, 0.9 + r() * 0.2); return g;
 }
-/** Blocky grain under a spiky electroless nickel coat (cf. the coated-grit micrograph). */
+/** Electroless nickel coat: a blocky core grown over with a spiky, nodular layer. */
 function coated(r: () => number) {
-  const parts: THREE.BufferGeometry[] = [blocky(r)];
-  parts[0].scale(1.08, 1.08, 1.08);
-  const n = 22;
-  for (let i = 0; i < n; i++) {
-    const y = 1 - (2 * (i + 0.5)) / n, rad = Math.sqrt(1 - y * y), th = i * 2.39996;
-    const dir = v(Math.cos(th) * rad, y, Math.sin(th) * rad);
-    const c = new THREE.ConeGeometry(0.085, 0.42 + r() * 0.16, 5).toNonIndexed();
-    c.deleteAttribute('uv');
-    c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(0, 1, 0), dir));
-    c.translate(dir.x * 0.82, dir.y * 0.82, dir.z * 0.82);
-    parts.push(c);
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, 4).deleteAttribute('normal').deleteAttribute('uv'));
+  const spikes = Array.from({ length: 46 }, () => ({ d: randDir(r), k: 0.25 + r() * 0.35, w: 26 + r() * 30 }));
+  const sx = 0.9 + r() * 0.2, sy = 0.85 + r() * 0.2, sz = 0.9 + r() * 0.2;
+  const pos = g.attributes.position as THREE.BufferAttribute, d = v(0, 0, 0);
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize();
+    let rad = lp(d, 3.2).length();
+    let s = 0; for (const sp of spikes) { const c = d.dot(sp.d); if (c > 0.9) s = Math.max(s, sp.k * Math.exp((c - 1) * sp.w)); }
+    rad *= 1 + s + (Math.sin(d.x * 41 + d.y * 17) * Math.sin(d.z * 37 - d.x * 11)) * 0.025;
+    pos.setXYZ(i, d.x * rad * sx, d.y * rad * sy, d.z * rad * sz);
   }
-  const g = mergeGeometries(parts.map((p) => { const q = p.index ? p.toNonIndexed() : p; if (q.hasAttribute('uv')) q.deleteAttribute('uv'); return q; }))!;
-  g.computeVertexNormals();
-  return g;
+  const out = g.toNonIndexed(); out.computeVertexNormals(); return out;
+}
+
+// ------------------------------------------------------------------ materials
+function diamondMat(o: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
+  return new THREE.MeshPhysicalMaterial({
+    color: '#ffffff', metalness: 0, roughness: 0.02, transmission: 1, thickness: 0.5, ior: 2.42, dispersion: 0.35,
+    specularIntensity: 1, envMapIntensity: 1.6, flatShading: true, ...o,
+  });
+}
+
+/** Suspension in a column: opacity below settling fronts that sink, plus sediment building at the base.
+ *  The liquid geometry runs y = 0 (bottom) .. 1 (top). */
+function suspensionMat(color: string, speeds: number[], period: number, settled: string, amp = 0.24) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uT: { value: 0 }, uPhase: { value: 0 }, uCol: { value: new THREE.Color(color) }, uSet: { value: new THREE.Color(settled) }, uSpeeds: { value: new THREE.Vector4(...[...speeds, 0, 0, 0, 0].slice(0, 4)) }, uPeriod: { value: period }, uAmp: { value: amp } },
+    vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vV;
+      void main(){ vP = position; vec4 w = modelMatrix*vec4(position,1.); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float uT, uPhase, uPeriod, uAmp; uniform vec3 uCol, uSet; uniform vec4 uSpeeds; varying vec3 vP; varying vec3 vN; varying vec3 vV;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+      void main(){
+        float t = mod(uT + uPhase, uPeriod);
+        float y = vP.y;
+        float a = 0.0;
+        for (int i = 0; i < 4; i++) { float s = uSpeeds[i]; if (s <= 0.0) continue; float front = 1.0 - t * s; a += uAmp * smoothstep(front + 0.035, front - 0.035, y); }
+        float sed = 0.02 + 0.10 * clamp(t / uPeriod * 1.6, 0.0, 1.0);
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.6);
+        vec3 col = uCol * (0.82 + 0.18 * h(floor(vP.xz * 220.0) + floor(y * 220.0)));
+        if (y < sed) { gl_FragColor = vec4(uSet, 0.97); return; }
+        gl_FragColor = vec4(col, clamp(a * (0.75 + rim * 0.6) + 0.035, 0.0, 0.92));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** SEM look: greyscale, brightness from the surface's tilt to the beam plus strong edge brightening. */
+function semMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uScan: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      void main(){
+        vec4 p = vec4(position,1.);
+        #ifdef USE_INSTANCING
+        p = instanceMatrix * p; vec3 n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+        #else
+        vec3 n = normalize(mat3(modelMatrix) * normal);
+        #endif
+        vec4 w = modelMatrix * p; vW = w.xyz; vN = n; vV = normalize(cameraPosition - w.xyz);
+        gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uScan; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+      void main(){
+        vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));         // faceted, like the real grains
+        float c = clamp(abs(dot(n, normalize(vV))), 0.0, 1.0);
+        float edge = pow(1.0 - c, 2.0);                          // secondary-electron edge effect
+        float g = 0.03 + 0.07 * c + 0.75 * edge + 0.1 * max(dot(n, normalize(vec3(-0.4,0.8,0.3))), 0.0);
+        g += (h(gl_FragCoord.xy + floor(uScan * 60.0)) - 0.5) * 0.07;
+        g += smoothstep(0.03, 0.0, abs(vW.z - uScan)) * 0.25;
+        gl_FragColor = vec4(vec3(g), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 // ------------------------------------------------------------------ stages
-interface Stage { group: THREE.Group; tick?: (t: number, dt: number) => void }
+interface Stage { group: THREE.Group; cam: [number, number, number]; tgt?: [number, number, number]; fov?: number; spin?: boolean; backdrop?: boolean; tick?: (t: number, dt: number) => void }
 
-function instanced(geos: THREE.BufferGeometry[], mat: THREE.Material, place: (i: number, m: THREE.Matrix4) => void, count: number) {
-  // spread `count` instances across the geometry variants
-  const out: THREE.InstancedMesh[] = [];
-  const per = Math.ceil(count / geos.length);
-  let idx = 0;
+function scatter(geos: THREE.BufferGeometry[], mat: THREE.Material, count: number, place: (i: number, m: THREE.Matrix4) => void, colors?: (i: number) => THREE.Color) {
+  const out: THREE.InstancedMesh[] = []; const per = Math.ceil(count / geos.length); let idx = 0;
   for (const g of geos) {
     const n = Math.min(per, count - idx); if (n <= 0) break;
-    const im = new THREE.InstancedMesh(g, mat, n);
-    const m = new THREE.Matrix4();
-    for (let k = 0; k < n; k++) { place(idx++, m); im.setMatrixAt(k, m); }
-    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false;
-    out.push(im);
+    const im = new THREE.InstancedMesh(g, mat, n); const m = new THREE.Matrix4();
+    for (let k = 0; k < n; k++) { place(idx, m); im.setMatrixAt(k, m); if (colors) im.setColorAt(k, colors(idx)); idx++; }
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; out.push(im);
   }
   return out;
 }
 
+/** Liquid body for a column or tube: a closed lathe whose y runs 0..1 (the shader's coordinate), scaled to height. */
+function liquid(profile: [number, number][], height: number, mat: THREE.Material) {
+  const pts = profile.map(([x, y]) => new THREE.Vector2(x, y / height));
+  const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), mat); m.scale.y = height; m.renderOrder = 2; return m;
+}
+
 function buildStages(): Stage[] {
-  const r = rng(7);
-  const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const randRot = () => q.setFromEuler(e.set(r() * 6.28, r() * 6.28, r() * 6.28));
-  /** point inside a soft ball */
-  const ball = (R: number) => { const u = Math.cbrt(r()) * R, th = r() * 6.28, ph = Math.acos(2 * r() - 1); return p.set(u * Math.sin(ph) * Math.cos(th), u * Math.cos(ph) * 0.8, u * Math.sin(ph) * Math.sin(th)); };
-
-  const raw = new THREE.MeshPhysicalMaterial({ color: '#7f8589', roughness: 0.5, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.5, flatShading: true });
-  const crushed = new THREE.MeshPhysicalMaterial({ color: '#8a9198', roughness: 0.32, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3, flatShading: true });
-  const clean = new THREE.MeshPhysicalMaterial({ color: '#5d6a7c', roughness: 0.03, metalness: 0, ior: 2.4, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, flatShading: true, envMapIntensity: 2.2 });
-  const nickel = new THREE.MeshStandardMaterial({ color: '#7c838a', roughness: 0.36, metalness: 0.9, flatShading: true });
-  const steel = new THREE.MeshStandardMaterial({ color: '#b3b8bc', roughness: 0.3, metalness: 1 });
-
-  const octs = [0, 1, 2, 3].map(() => octa(r));
-  const shards = [0, 1, 2, 3].map(() => shard(r));
-  const blocks = [0, 1, 2, 3].map(() => blocky(r));
-  const coats = [0, 1].map(() => coated(r));
-  const stages: Stage[] = [];
+  const r = rng(11);
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
+  const rot = () => q.setFromEuler(e.set(r() * 6.28, r() * 6.28, r() * 6.28)).clone();
+  const ball = (R: number, flat = 0.75) => { const u = Math.cbrt(r()) * R, d = randDir(r); return v(d.x * u, d.y * u * flat, d.z * u); };
+  const S = (k: number) => v(k, k, k);
   const grp = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); g.add(...o); return g; };
+  const stages: Stage[] = [];
 
-  // 0 raw: a few large octahedral crystals
-  stages.push({ group: grp(...instanced(octs, raw, (_, m) => { m.compose(ball(1.05).clone(), randRot().clone(), s.setScalar(0.2 + r() * 0.17).clone()); }, 22)) });
-  // 1 crushed + shaped: shards and blocky grains together
-  const g1 = grp(
-    ...instanced(shards, crushed, (_, m) => m.compose(ball(1.15).clone(), randRot().clone(), s.setScalar(0.07 + r() * 0.05).clone()), 70),
-    ...instanced(blocks, crushed, (_, m) => m.compose(ball(1.15).clone(), randRot().clone(), s.setScalar(0.07 + r() * 0.04).clone()), 70),
-  );
-  stages.push({ group: g1 });
-  // 2 clean: the same kind of grit, bright and clear
-  stages.push({ group: grp(...instanced(blocks, clean, (_, m) => m.compose(ball(1.15).clone(), randRot().clone(), s.setScalar(0.075 + r() * 0.04).clone()), 140)) });
-  // 3 nickel-coated
-  stages.push({ group: grp(...instanced(coats, nickel, (_, m) => m.compose(ball(1.1).clone(), randRot().clone(), s.setScalar(0.1 + r() * 0.03).clone()), 70)) });
-  // 4 sized by mesh: three sieve decks, one grain size each
-  const g4 = new THREE.Group();
-  [[0.62, 0.13, 26], [0, 0.09, 55], [-0.62, 0.06, 110]].forEach(([y, size, n]) => {
-    const deck = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.025, 8, 64), steel); deck.rotation.x = Math.PI / 2; deck.position.y = y - size * 0.6;
-    g4.add(deck);
-    g4.add(...instanced(blocks, clean, (_, m) => { const a = r() * 6.28, d = Math.sqrt(r()) * 0.82; m.compose(p.set(Math.cos(a) * d, y, Math.sin(a) * d).clone(), randRot().clone(), s.setScalar(size * (0.92 + r() * 0.16)).clone()); }, n));
-  });
-  g4.rotation.x = 0.35;
-  stages.push({ group: g4 });
-  // 5 micron powder settling: fine grains drifting down through a column of suspension
-  const N5 = 900, pos5: THREE.Vector3[] = [], sp5: number[] = [];
-  const g5meshes = instanced(blocks, clean, (i, m) => { const a = r() * 6.28, d = Math.sqrt(r()) * 0.75; const P = v(Math.cos(a) * d, r() * 2.2 - 1.1, Math.sin(a) * d); pos5[i] = P; sp5[i] = 0.05 + r() * 0.12; m.compose(P, randRot().clone(), s.setScalar(0.018 + r() * 0.01).clone()); }, N5);
-  const g5 = grp(...g5meshes);
-  const tm = new THREE.Matrix4(), tq = new THREE.Quaternion(), ts = new THREE.Vector3();
+  const roughs = Array.from({ length: 6 }, () => rough(r));
+  const shards = Array.from({ length: 5 }, () => shard(r));
+  const blocks = Array.from({ length: 5 }, () => blocky(r));
+  const coats = Array.from({ length: 3 }, () => coated(r));
+  const tint = (...hex: string[]) => () => new THREE.Color(hex[Math.floor(r() * hex.length)]);
+
+  // 0 rough: natural stones, frosted skins, colourless to yellow, brown and grey
+  const roughMat = diamondMat({ roughness: 0.26, transmission: 0.92, thickness: 0.8, dispersion: 0.15, attenuationColor: new THREE.Color('#e6dcc0'), attenuationDistance: 3 });
   stages.push({
-    group: g5,
-    tick: (_, dt) => {
-      let i = 0;
-      for (const im of g5meshes) for (let k = 0; k < im.count; k++, i++) {
-        const P = pos5[i]; P.y -= sp5[i] * dt; if (P.y < -1.1) P.y += 2.2;
-        im.getMatrixAt(k, tm); tm.decompose(ts.set(0, 0, 0), tq, ts); tm.compose(P, tq, ts); im.setMatrixAt(k, tm);
-        im.instanceMatrix.needsUpdate = true;
-      }
-    },
+    group: grp(...scatter(roughs, roughMat, 18, (_, m) => m.compose(ball(1.1), rot(), S(0.2 + r() * 0.16)), tint('#ffffff', '#f6f0dc', '#efe1b4', '#e4d3a8', '#cbbfa8', '#b9b6ae', '#d9c79a'))),
+    cam: [0, 0.5, 5.0], spin: true, backdrop: true,
   });
-  // 6 sub-micron: a fine haze of particles
-  const N6 = 5000, arr = new Float32Array(N6 * 3);
-  for (let i = 0; i < N6; i++) { const P = ball(1.15); arr.set([P.x, P.y, P.z], i * 3); }
-  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#e8eef6', size: 0.012, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
-  stages.push({ group: grp(pts) });
-  // 7 inspected: uniform grains on a slide, an inspection line passing over them
-  const cols = 11, rows = 6, gap = 0.19;
-  const g7 = new THREE.Group();
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(cols * gap + 0.2, 0.02, rows * gap + 0.2), new THREE.MeshStandardMaterial({ color: '#232c44', roughness: 0.7 }));
-  slide.position.y = -0.07; g7.add(slide);
-  const grains7 = instanced([blocks[0]], clean, (i, m) => { const c = i % cols, rr = Math.floor(i / cols); m.compose(v((c - (cols - 1) / 2) * gap, 0, (rr - (rows - 1) / 2) * gap), randRot().clone(), s.setScalar(0.065).clone()); }, cols * rows)[0];
-  const white = new THREE.Color('#ffffff'), lit = new THREE.Color('#7f9be0');
-  for (let i = 0; i < cols * rows; i++) grains7.setColorAt(i, white);
-  g7.add(grains7);
-  const line = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, rows * gap + 0.2), new THREE.MeshBasicMaterial({ color: '#9fb6ee' }));
-  line.position.y = 0.02; g7.add(line);
-  g7.rotation.x = 0.55;
+
+  // 1 crushed and tumbled: sharp shards plus blockier tumbled grains, still dull with fines and residue
+  const crushMat = diamondMat({ roughness: 0.16, transmission: 0.88, thickness: 0.7, dispersion: 0.2, attenuationColor: new THREE.Color('#cfccc2'), attenuationDistance: 1.6 });
   stages.push({
-    group: g7,
-    tick: (t) => {
-      const span = cols * gap + 0.2, u = ((t * 0.32) % 1.25) - 0.1;
-      const x = -span / 2 + u * span; line.position.x = x;
-      for (let i = 0; i < cols * rows; i++) { const gx = ((i % cols) - (cols - 1) / 2) * gap; grains7.setColorAt(i, gx < x ? lit : white); }
-      grains7.instanceColor!.needsUpdate = true;
-    },
+    group: grp(
+      ...scatter(shards, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.07 + r() * 0.05)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#b6b3ac', '#8f8c86')),
+      ...scatter(blocks, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.065 + r() * 0.035)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#a9a69f')),
+    ),
+    cam: [0, 0.45, 5.0], spin: true, backdrop: true,
   });
+
+  // 2 cleaned: water-clear grit, strong glints
+  const cleanMat = diamondMat();
+  stages.push({
+    group: grp(...scatter(blocks, cleanMat, 120, (_, m) => m.compose(ball(1.15), rot(), S(0.075 + r() * 0.035)), tint('#ffffff', '#ffffff', '#fbf8ee', '#f6f1df'))),
+    cam: [0, 0.45, 5.0], spin: true, backdrop: true,
+  });
+
+  // 3 nickel coated: dark grey metal, spiky
+  const niMat = new THREE.MeshStandardMaterial({ color: '#868a8e', metalness: 1, roughness: 0.46, flatShading: true, envMapIntensity: 1.2 });
+  stages.push({
+    group: grp(...scatter(coats, niMat, 60, (_, m) => m.compose(ball(1.1), rot(), S(0.095 + r() * 0.03)))),
+    cam: [0, 0.45, 5.0], spin: true, backdrop: true,
+  });
+
+  // 4 test sieve: stainless frame, woven wire cloth, the retained grit sitting on it
+  const stain = new THREE.MeshStandardMaterial({ color: '#d3d7db', metalness: 1, roughness: 0.34, side: THREE.DoubleSide });
+  const frame = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.32, 96, 1, true), stain); frame.position.y = 0.12;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.025, 10, 96), stain); lip.rotation.x = Math.PI / 2; lip.position.y = 0.28;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.97, 0.97, 0.12, 96, 1, true), stain); foot.position.y = -0.1;
+  const wire = canvasTex(256, 256, (c) => {
+    c.clearRect(0, 0, 256, 256);
+    // plain weave: each wire alternates over/under, so it reads as woven cloth rather than a printed grid
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      const x = i * 32, y = j * 32, over = (i + j) % 2 === 0;
+      const gH = c.createLinearGradient(0, y, 0, y + 10); gH.addColorStop(0, '#6d7277'); gH.addColorStop(0.5, over ? '#f1f3f5' : '#a7acb1'); gH.addColorStop(1, '#6d7277');
+      c.fillStyle = gH; c.fillRect(x, y, 32, 10);
+      const gV = c.createLinearGradient(x, 0, x + 10, 0); gV.addColorStop(0, '#6d7277'); gV.addColorStop(0.5, over ? '#a7acb1' : '#f1f3f5'); gV.addColorStop(1, '#6d7277');
+      c.fillStyle = gV; c.fillRect(x, y, 10, 32);
+    }
+  });
+  wire.wrapS = wire.wrapT = THREE.RepeatWrapping; wire.repeat.set(9, 9);
+  const cloth = new THREE.Mesh(new THREE.CircleGeometry(0.995, 96), new THREE.MeshStandardMaterial({ map: wire, alphaMap: wire, alphaTest: 0.25, metalness: 0.85, roughness: 0.35, side: THREE.DoubleSide }));
+  cloth.rotation.x = -Math.PI / 2;
+  const sieveGrit = scatter(blocks, cleanMat, 110, (_, m) => { const a = r() * 6.28, d = Math.sqrt(r()) * 0.88; const k = 0.075 * (0.92 + r() * 0.16); m.compose(v(Math.cos(a) * d, k * 0.72, Math.sin(a) * d), rot(), S(k)); }, tint('#ffffff', '#fbf8ee'));
+  const shaker = grp(frame, lip, foot, cloth, ...sieveGrit);
+  stages.push({ group: grp(shaker), cam: [0, 2.3, 2.6], tgt: [0, -0.05, 0], fov: 34, backdrop: true, tick: (t) => { shaker.position.x = Math.sin(t * 9) * 0.006; shaker.position.z = Math.cos(t * 9) * 0.006; shaker.rotation.y = t * 0.08; } });
+
+  // 5 sedimentation: three graduated glass columns at different points in the settle
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: 0.04, transparent: true, opacity: 0.16, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+  const gradMat = new THREE.MeshBasicMaterial({ color: '#e9eef5', transparent: true, opacity: 0.55, depthWrite: false });
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#dfe5ec', roughness: 0.15, metalness: 0 });
+  const cols = new THREE.Group(); const susp: THREE.ShaderMaterial[] = [];
+  [-0.95, 0, 0.95].forEach((x, i) => {
+    const H = 2.1, R = 0.26, L = H * 0.86;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 48, 1, true), glass); tube.position.set(x, 0, 0); tube.renderOrder = 3;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.12, R + 0.14, 0.05, 48), baseMat); base.position.set(x, -H / 2 - 0.025, 0);
+    const m = suspensionMat('#c3c8ce', [0.05, 0.11, 0.2], 14, '#8d9298', 0.3); m.uniforms.uPhase.value = i * 4.2; susp.push(m);
+    const liq = liquid([[0.001, 0], [R - 0.012, 0], [R - 0.012, L], [0.001, L]], L, m); liq.position.set(x, -H / 2, 0);
+    cols.add(tube, base, liq);
+    for (let g = 1; g < 10; g++) { const tk = new THREE.Mesh(new THREE.PlaneGeometry(g % 5 === 0 ? 0.14 : 0.08, 0.008), gradMat); tk.position.set(x - R * 0.35, -H / 2 + (g / 10) * L, R + 0.002); tk.renderOrder = 4; cols.add(tk); }
+  });
+  stages.push({ group: cols, cam: [0, 0.0, 4.9], tgt: [0, -0.18, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp) m.uniforms.uT.value = t; } });
+
+  // 6 centrifuge tubes: dark grey sub-micron suspension separating into clear liquid and a pellet
+  const tubes = new THREE.Group(); const susp6: THREE.ShaderMaterial[] = [];
+  const pp = new THREE.MeshPhysicalMaterial({ color: '#f3f5f7', roughness: 0.32, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#2c3c6c', roughness: 0.45 });
+  const prof = [[0.001, 0], [0.05, 0.02], [0.2, 0.32], [0.2, 1.75]].map(([x, y]) => new THREE.Vector2(x, y));
+  [-0.75, -0.25, 0.25, 0.75].forEach((x, i) => {
+    const tb = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), pp); tb.position.set(x, -0.95, 0); tb.renderOrder = 3;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.22, 40), capMat); cap.position.set(x, -0.95 + 1.86, 0);
+    const m = suspensionMat('#4a4f55', [0.16], 9, '#25282c', 0.82); m.uniforms.uPhase.value = i * 2.1; susp6.push(m);
+    const liq = liquid([[0.001, 0], [0.04, 0.02], [0.185, 0.31], [0.185, 1.35], [0.001, 1.35]], 1.35, m); liq.position.set(x, -0.95 + 0.012, 0);
+    tubes.add(tb, cap, liq);
+  });
+  stages.push({ group: tubes, cam: [0, 0.05, 4.7], tgt: [0, -0.15, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp6) m.uniforms.uT.value = t; } });
+
+  // 7 SEM: greyscale micrograph of blocky monocrystalline grains on a stub, scan line, scale bar
+  const semM = semMat();
+  const stub = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({
+    map: canvasTex(512, 512, (c) => { const im = c.createImageData(512, 512); for (let i = 0; i < im.data.length; i += 4) { const g = 34 + r() * 22; im.data[i] = im.data[i + 1] = im.data[i + 2] = g; im.data[i + 3] = 255; } c.putImageData(im, 0, 0); }),
+  }));
+  stub.rotation.x = -Math.PI / 2;
+  const semGrains: THREE.Vector3[] = [];
+  for (let i = 0; i < 400 && semGrains.length < 24; i++) { const p = v((r() - 0.5) * 3.2, 0, (r() - 0.5) * 1.75); if (semGrains.every((o) => o.distanceTo(p) > 0.42)) semGrains.push(p); }
+  const bar = canvasTex(512, 64, (c) => {
+    c.clearRect(0, 0, 512, 64);
+    c.fillStyle = '#f2f2f2'; c.fillRect(300, 40, 180, 7);
+    c.font = '500 26px ui-sans-serif, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('50 µm', 390, 30);
+  });
+  const barM = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), new THREE.MeshBasicMaterial({ map: bar, transparent: true, depthWrite: false }));
+  barM.rotation.x = -Math.PI / 2; barM.position.set(0.55, 0.01, 0.95);
+  const sem = grp(stub, barM, ...scatter(blocks, semM, semGrains.length, (i, m) => { const k = 0.15 + r() * 0.05; m.compose(semGrains[i].clone().setY(k * 0.6), rot(), S(k)); }));
+  stages.push({ group: sem, cam: [0, 4.0, 0.1201], tgt: [0, 0, 0.12], fov: 30, tick: (t) => { semM.uniforms.uScan.value = -1.1 + ((t * 0.35) % 1) * 2.2; } });
+
   return stages;
+}
+
+/** Studio lighting for the crystals: softboxes and small hot lights, so facets catch real glints. */
+function studioEnv(gl: THREE.WebGLRenderer) {
+  const s = new THREE.Scene(); s.background = new THREE.Color('#1b202b');
+  const panel = (w: number, h: number, p: [number, number, number], k: number, col = '#ffffff') => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(...p); m.lookAt(0, 0, 0); s.add(m);
+  };
+  panel(5, 2.5, [0, 6, 2], 5);                   // top softbox
+  panel(1.4, 5, [6, 1, 2], 3.2);                 // right strip
+  panel(1.4, 5, [-6, 0.5, -1], 2.4, '#cfdcff');  // cool left strip
+  panel(4, 0.6, [0, -5, 3], 0.9);                // floor bounce
+  panel(12, 12, [0, -6, 0], 0.7);                // pale bench under the work, for the steel to reflect
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; panel(2.2, 0.9, [Math.cos(a) * 6, 0.3, Math.sin(a) * 6], 1.6); } // horizon strips for the steel
+  const r = rng(3);
+  for (let i = 0; i < 14; i++) { const d = randDir(r).multiplyScalar(7); panel(0.35, 0.35, [d.x, Math.abs(d.y), d.z], 14); }
+  const pm = new THREE.PMREMGenerator(gl); const tex = pm.fromScene(s, 0.01).texture; pm.dispose();
+  s.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
+  return tex;
 }
 
 // ------------------------------------------------------------------ renderer
@@ -190,21 +322,34 @@ export function BatchRenderer() {
   const { gl, scene, camera, size } = useThree();
   // stages and their scene are built together: React may run a memo twice (StrictMode) and keep one result,
   // and a group added to a second scene leaves the first, so they must never be built separately
-  const { stages, bscene } = useMemo(() => {
+  const { stages, bscene, backdrop } = useMemo(() => {
     const stages = buildStages();
     const s = new THREE.Scene();
-    const key = new THREE.DirectionalLight('#ffffff', 1.7); key.position.set(2.5, 3, 3);
-    const rim = new THREE.DirectionalLight('#9fb6ee', 1.4); rim.position.set(-3, 1.5, -2.5);
-    s.add(key, rim, new THREE.AmbientLight('#ffffff', 0.08));
+    s.environment = studioEnv(gl);
+    const key = new THREE.DirectionalLight('#ffffff', 1.4); key.position.set(2.5, 4, 3);
+    const rim = new THREE.DirectionalLight('#b7c8f0', 1.1); rim.position.set(-3, 1.5, -2.5);
+    s.add(key, rim);
+    // a soft-lit backdrop for the clear crystals to refract (clear diamond over flat black just reads as black)
+    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      depthWrite: false,
+      map: canvasTex(256, 256, (c) => { const g = c.createRadialGradient(128, 110, 6, 128, 128, 170); g.addColorStop(0, '#b9c3d8'); g.addColorStop(0.35, '#6a7898'); g.addColorStop(0.75, '#26304c'); g.addColorStop(1, '#141b31'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); }),
+    }));
+    backdrop.renderOrder = -1; s.add(backdrop);
     for (const st of stages) { st.group.visible = false; s.add(st.group); }
-    return { stages, bscene: s };
-  }, []);
-  const bcam = useMemo(() => { const c = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 30); c.position.set(0, 0.25, 5.2); c.lookAt(0, 0, 0); return c; }, []);
+    return { stages, bscene: s, backdrop };
+  }, [gl]);
+  const bcam = useMemo(() => new THREE.PerspectiveCamera(30, 16 / 9, 0.05, 40), []);
   const st = useRef({ cur: -1, prev: -1, mix: 1, spin: 0 });
-  const clear = useMemo(() => new THREE.Color('#151c30'), []);
+  const clear = useMemo(() => new THREE.Color('#10162a'), []);
   const keep = useMemo(() => new THREE.Color(), []);
+  const tgt = useMemo(() => new THREE.Vector3(), []);
+  const dir = useMemo(() => new THREE.Vector3(), []);
 
-  useEffect(() => () => { bscene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }, [bscene]);
+  useEffect(() => {
+    // the transmission buffer covers the whole canvas; half resolution is plenty for a panel-sized view
+    (gl as unknown as { transmissionResolutionScale?: number }).transmissionResolutionScale = 0.5;
+    return () => { bscene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); bscene.environment?.dispose(); };
+  }, [bscene, gl]);
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 8);
@@ -227,29 +372,43 @@ export function BatchRenderer() {
     const stage = Number((el as HTMLElement).dataset.batch);
     const S = st.current;
     if (stage !== S.cur) { S.prev = S.cur; S.cur = stage; S.mix = 0; }
-    S.mix = Math.min(1, S.mix + dt / 0.5);
-    S.spin += dt * 0.22;
+    S.mix = Math.min(1, S.mix + dt / 0.45);
+    S.spin += dt * 0.2;
     const e = S.mix * S.mix * (3 - 2 * S.mix);
+    const t = state.clock.elapsedTime;
+    const cur = stages[S.cur];
     stages.forEach((g, i) => {
-      const on = i === S.cur, off = i === S.prev && S.mix < 1;
+      // the outgoing stage only lingers when both stages share the turntable camera; otherwise cut cleanly
+      const on = i === S.cur, off = i === S.prev && S.mix < 1 && !!g.spin && !!cur.spin;
       g.group.visible = on || off;
       if (!g.group.visible) return;
       const k = on ? e : 1 - e;
-      g.group.scale.setScalar(0.001 + k * 0.999);
-      g.group.rotation.y = S.spin + (i === 4 || i === 7 ? -S.spin + Math.sin(state.clock.elapsedTime * 0.3) * 0.25 : 0);
-      if (on) g.tick?.(state.clock.elapsedTime, dt);
+      g.group.scale.setScalar(g.spin ? 0.001 + k * 0.999 : 1);
+      g.group.rotation.y = g.spin ? S.spin : 0;
+      if (on) g.tick?.(t, dt);
     });
+    bcam.fov = cur.fov ?? 30;
+    bcam.position.set(...cur.cam); tgt.set(...(cur.tgt ?? [0, 0, 0])); bcam.lookAt(tgt);
+    const w = box.width, h = box.height;
+    bcam.aspect = w / h;
+    // the phone strip is much wider than tall: move in so the batch fills its height
+    if (bcam.aspect > 2.2) bcam.position.sub(tgt).multiplyScalar(0.7).add(tgt);
+    bcam.updateProjectionMatrix();
+    backdrop.visible = !!cur.backdrop;
+    if (backdrop.visible) {
+      const far = bcam.position.distanceTo(tgt) + 6;
+      dir.copy(tgt).sub(bcam.position).normalize();
+      backdrop.position.copy(bcam.position).addScaledVector(dir, far);
+      backdrop.quaternion.copy(bcam.quaternion);
+      const hgt = 2 * Math.tan(THREE.MathUtils.degToRad(bcam.fov) / 2) * far * 1.1;
+      backdrop.scale.set(hgt * bcam.aspect * 1.1, hgt, 1);
+    }
 
     // draw into the slot (CSS px; three applies the pixel ratio)
-    const x = box.left, y = H - box.bottom, w = box.width, h = box.height;
-    bcam.aspect = w / h; bcam.updateProjectionMatrix();
-    bscene.environment = scene.environment; bscene.environmentIntensity = 1;
     gl.getClearColor(keep); const alpha = gl.getClearAlpha();
-    gl.setViewport(x, y, w, h); gl.setScissor(x, y, w, h); gl.setScissorTest(true);
+    gl.setViewport(box.left, H - box.bottom, w, h); gl.setScissor(box.left, H - box.bottom, w, h); gl.setScissorTest(true);
     gl.setClearColor(clear, 1); gl.clear(true, true, false);
-    const fog = bscene.fog; bscene.fog = null;
     gl.render(bscene, bcam);
-    bscene.fog = fog;
     gl.setScissorTest(false); gl.setViewport(0, 0, size.width, size.height); gl.setClearColor(keep, alpha);
   }, 1);
   return null;
