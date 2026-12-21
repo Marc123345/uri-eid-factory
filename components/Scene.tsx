@@ -18,8 +18,8 @@ const TANK_DX = [0, 1.7, 3.4];
 
 /** Camera stop for scene index i (0 hero, 1..7 bays, 8 closing). */
 function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3; tgt: THREE.Vector3 } {
-  if (i <= 0) return portrait ? { pos: V(-24, 30, 42), tgt: V(-2, 0, -1) } : { pos: V(-31, 16, 25), tgt: V(-4, 0.5, -1.5) };
-  if (i >= 8) return portrait ? { pos: V(24, 30, 42), tgt: V(2, 0, -1) } : { pos: V(30, 15, 24), tgt: V(3, 0.5, -1.5) };
+  if (i <= 0) return portrait ? { pos: V(-24, 30, 42), tgt: V(-2, 0, -1) } : { pos: V(-31, 16, 25), tgt: V(-10, 0.5, -1.5) };
+  if (i >= 8) return portrait ? { pos: V(24, 30, 42), tgt: V(2, 0, -1) } : { pos: V(30, 15, 24), tgt: V(-3, 0.5, -1.5) };
   const x = BAY_X[i - 1];
   if (portrait) return { pos: V(x + 0.6, 5.2, 13.5), tgt: V(x, 0.3, -1.6) };
   return wide ? { pos: V(x + 1.2, 3.9, 9.3), tgt: V(x - 1.9, 0.75, -1.3) } : { pos: V(x + 0.6, 4.1, 10.5), tgt: V(x, 0.6, -1.4) };
@@ -120,6 +120,8 @@ function Director() {
   const mode = useUI((s) => s.mode);
   const focus = useUI((s) => s.focus);
   const tmp = useMemo(() => new THREE.Vector3(), []);
+  const spot = useRef<THREE.SpotLight>(null);
+  const frame = useRef(0);
 
   useEffect(() => {
     const c = new OrbitControls(cam, gl.domElement);
@@ -146,6 +148,9 @@ function Director() {
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 8);
+    // shadows every other frame: nothing on the floor moves fast enough to show the difference
+    gl.shadowMap.autoUpdate = false;
+    if (frame.current++ % 2 === 0) gl.shadowMap.needsUpdate = true;
     drive.p = drive.reduced ? drive.pRaw : drive.p + (drive.pRaw - drive.p) * (1 - Math.exp(-dt * 5));
     const portrait = cam.aspect < 0.8;
     const fov = portrait ? 56 : 38;
@@ -181,8 +186,25 @@ function Director() {
         el.style.opacity = vis ? '1' : '0';
       });
     }
+    // a soft pool of light over the bay being looked at
+    const sp = spot.current;
+    if (sp) {
+      let bx = BAY_X[0], best = Infinity;
+      for (const x of BAY_X) { const d = Math.abs(x - tgt.current.x - (ui.mode === 'scroll' && drive.wide ? 1.9 : 0)); if (d < best) { best = d; bx = x; } }
+      const p = Math.max(0, Math.min(8, drive.p));
+      const ramp = (v: number) => Math.max(0, Math.min(1, v));
+      const on = ui.mode === 'explore' ? (ui.focus >= 0 ? 1 : 0) : ramp((p - 0.4) * 2) * ramp((7.6 - p) * 2);
+      sp.position.x += (bx - sp.position.x) * Math.min(1, dt * 4);
+      sp.target.position.set(sp.position.x, 0, -1.5);
+      sp.target.updateMatrixWorld();
+      sp.intensity += (on * 60 - sp.intensity) * Math.min(1, dt * 3);
+    }
   });
-  return null;
+  return (
+    <spotLight ref={spot} position={[BAY_X[0], 6.2, 0.5]} angle={0.62} penumbra={1} decay={1.6} distance={16} intensity={0} color="#fff6ea">
+      <object3D attach="target" />
+    </spotLight>
+  );
 }
 
 /** Lowers the pixel ratio when frames are genuinely slow. A steady ~30 fps is a battery-saver cap, not slowness. */

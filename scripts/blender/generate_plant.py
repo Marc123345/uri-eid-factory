@@ -156,6 +156,20 @@ for k in range(1, 7):
     bx((0.03, 2.3, 5.6), (x, 1.15, -2.2), GLASS)
     bx((0.06, 0.06, 5.6), (x, 2.3, -2.2), STEEL)
     bx((0.06, 2.3, 0.06), (x, 1.15, 0.6), STEEL)
+# wall panel seams + a navy skirting band along the back wall
+for k in range(int((X1 - X0) / 1.75)):
+    bx((0.03, 6.0, 0.02), (X0 + 0.9 + k * 1.75, 3.0, -4.99), mat('EID_Wall_Seam', '#d3d4d0', 0.0, 0.8))
+bx((X1 - X0, 0.5, 0.03), ((X0 + X1) / 2, 0.25, -4.985), NAVYL)
+# department numbers painted on each bay floor, readable from the aisle
+for i, x in enumerate(BAY_X):
+    bpy.ops.object.text_add(location=T(x + 1.75, 0.011, 2.0))
+    tx = bpy.context.object
+    tx.data.body = f'{i + 1:02d}'
+    tx.data.size = 0.95
+    tx.data.align_x = 'LEFT'
+    bpy.ops.object.convert(target='MESH')
+    setmat(tx, NAVYL)
+    keep(tx)
 # lamps: two linear fittings per bay
 for x in BAY_X:
     for z in (-3.0, 0.2):
