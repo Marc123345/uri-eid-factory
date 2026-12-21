@@ -129,12 +129,12 @@ for i, x in enumerate(BAY_X):
     bx((BAY_W - 0.6, 0.01, 7.6), (x, 0.005, -1.0), EPOXY)
     # navy zone outline
     for (sx, sz, px, pz) in ((BAY_W - 0.6, 0.06, x, 2.77), (BAY_W - 0.6, 0.06, x, -4.77), (0.06, 7.6, x - (BAY_W - 0.6) / 2, -1.0), (0.06, 7.6, x + (BAY_W - 0.6) / 2, -1.0)):
-        bx((sx, 0.012, sz), (px, 0.008, pz), NAVYL)
+        bx((sx, 0.012, sz), (px, 0.016, pz), NAVYL)
 # aisle edge lines (dashed)
 d = X0 + 0.4
 while d < X1 - 0.8:
-    bx((0.9, 0.012, 0.07), (d + 0.45, 0.008, 2.05), LINEW)
-    bx((0.9, 0.012, 0.07), (d + 0.45, 0.008, 4.35), LINEW)
+    bx((0.9, 0.012, 0.07), (d + 0.45, 0.004, 2.05), LINEW)
+    bx((0.9, 0.012, 0.07), (d + 0.45, 0.004, 4.35), LINEW)
     d += 1.6
 # back wall + window band
 bx((X1 - X0, 6.4, 0.2), ((X0 + X1) / 2, 3.2, -5.1), WALL)
@@ -162,7 +162,7 @@ for k in range(int((X1 - X0) / 1.75)):
 bx((X1 - X0, 0.5, 0.03), ((X0 + X1) / 2, 0.25, -4.985), NAVYL)
 # department numbers painted on each bay floor, readable from the aisle
 for i, x in enumerate(BAY_X):
-    bpy.ops.object.text_add(location=T(x + 1.75, 0.011, 2.0))
+    bpy.ops.object.text_add(location=T(x + 1.75, 0.03, 1.55))
     tx = bpy.context.object
     tx.data.body = f'{i + 1:02d}'
     tx.data.size = 0.95
@@ -184,7 +184,7 @@ for k, dx in enumerate((-2.0, 0.0, 2.0)):
     x = x0 + dx; z = -1.4
     # frame table
     legs(x, z, 1.3, 0.8, 0.72)
-    bx((1.3, 0.06, 0.8), (x, 0.75, z), GREY, 0.01)
+    bx((1.32, 0.06, 0.82), (x, 0.75, z), GREY, 0.01)
     # motor + belt guard
     bx((0.34, 0.26, 0.3), (x - 0.4, 0.91, z + 0.18), NAVY, 0.02)
     # roller bearings
@@ -244,7 +244,7 @@ for tier, (y, zz) in enumerate(((0.9, -3.95), (1.92, -4.05))):
 # fume hood on the left
 hx = x0 - 2.55
 bx((1.4, 0.9, 0.85), (hx, 0.45, -3.75), PAINT, 0.01)
-bx((1.4, 0.05, 0.85), (hx, 0.92, -3.75), BENCH)
+bx((1.42, 0.05, 0.87), (hx, 0.92, -3.75), BENCH)
 bx((1.4, 1.3, 0.08), (hx, 1.6, -4.15), PAINT)
 for sx in (-0.68, 0.68):
     bx((0.06, 1.3, 0.85), (hx + sx, 1.6, -3.75), PAINT)
@@ -324,7 +324,7 @@ for k in range(4):
 for k, dx in enumerate((-1.6, 1.6)):
     x = x0 + dx; z = -0.9
     legs(x, z, 1.8, 1.1, 0.8)
-    bx((1.8, 0.05, 1.1), (x, 0.8, z), GREY)
+    bx((1.82, 0.05, 1.12), (x, 0.8, z), GREY)
     bx((0.5, 0.3, 0.6), (x - 0.4, 0.97, z), NAVY, 0.02)
     deck = [box('dk', S(1.6, 0.03, 1.0), T(0, 0, 0), STAIN, 0.006)]
     for r in range(9):
@@ -380,9 +380,9 @@ for k, dx in enumerate((-1.8, 0.0)):
     x = x0 + dx; z = -1.4
     # floor-standing high-speed centrifuge, lid hinged open
     bx((0.95, 0.95, 0.8), (x, 0.475, z), PAINT, 0.03)
-    bx((0.95, 0.08, 0.8), (x, 0.04, z), DARK)
+    bx((0.97, 0.08, 0.82), (x, 0.04, z), DARK)
     bx((0.3, 0.12, 0.02), (x + 0.2, 0.8, z + 0.41), SCREEN)
-    bx((0.95, 0.02, 0.06), (x, 0.6, z + 0.41), NAVY)
+    bx((0.97, 0.02, 0.06), (x, 0.6, z + 0.41), NAVY)
     keep(tube('bowl', 0.3, 0.33, 0.6, 0.96, T(x, 0, z - 0.02), 'z', 48, STEEL))
     lid = keep(box('lid', S(0.95, 0.06, 0.8), T(0, 0, 0), PAINT, 0.02))
     lid.location = T(x, 1.32, z - 0.62); lid.rotation_euler.x = math.radians(-75)
@@ -399,7 +399,7 @@ for k in range(10):
     vcyl(0.048, 0.9, 1.4 + 0.03 * (k % 4), x, z, CLOUD, 16)
 # laminar flow cabinet
 bx((1.6, 0.9, 0.75), (x0 - 1.6, 0.45, -3.85), PAINT, 0.01)
-bx((1.6, 0.04, 0.75), (x0 - 1.6, 0.92, -3.85), STAIN)
+bx((1.62, 0.04, 0.77), (x0 - 1.6, 0.92, -3.85), STAIN)
 bx((1.6, 1.0, 0.08), (x0 - 1.6, 1.45, -4.2), PAINT)
 for sx in (-0.78, 0.78):
     bx((0.04, 1.0, 0.75), (x0 - 1.6 + sx, 1.45, -3.85), GLASS)
@@ -429,14 +429,14 @@ for s in range(4):
 bench(x0 + 1.4, -3.8, 2.4, 0.8)
 ax = x0 + 1.0
 bx((0.95, 0.42, 0.46), (ax, 1.01, -3.8), PAINT, 0.03)
-bx((0.95, 0.05, 0.46), (ax, 1.03, -3.8), NAVY)
+bx((0.97, 0.05, 0.48), (ax, 1.03, -3.8), NAVY)
 bx((0.3, 0.32, 0.32), (ax + 0.75, 0.96, -3.75), PAINT, 0.02)
 keep(tube('bk', 0.075, 0.08, 1.12, 1.3, T(ax + 0.75, 0, -3.75), 'z', 24, GLASS))
 vcyl(0.074, 1.12, 1.24, ax + 0.75, -3.75, CLOUD, 20)
 # SEM: column on a desk-height chamber, console beside it
 sx0, sz0 = x0 + 2.4, -1.2
 bx((1.0, 0.85, 0.9), (sx0, 0.425, sz0), PAINT, 0.03)
-bx((1.0, 0.04, 0.9), (sx0, 0.05, sz0), DARK)
+bx((1.02, 0.04, 0.92), (sx0, 0.03, sz0), DARK)
 vcyl(0.26, 0.85, 1.1, sx0, sz0, PAINT, 40, 0.02)
 vcyl(0.17, 1.1, 1.95, sx0, sz0, PAINT, 36, 0.015)
 vcyl(0.2, 1.95, 2.05, sx0, sz0, NAVY, 36, 0.01)

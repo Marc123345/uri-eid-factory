@@ -8,6 +8,7 @@ import { useModel } from '@/lib/loadModel';
 import { modelUrl } from '@/lib/models';
 import { BAY_X, AISLE_Z } from '@/lib/content';
 import { drive, useUI } from '@/lib/state';
+import { BatchRenderer } from './Batch';
 
 /** DOM pins (explore mode) register here; the render loop positions them. */
 export const pins: (HTMLElement | null)[] = [];
@@ -46,9 +47,15 @@ function Plant() {
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         const clear = mats.some((x) => x.transparent);
         m.castShadow = !clear; m.receiveShadow = !clear;
-        for (const x of mats) if (x.transparent) { x.depthWrite = false; (x as THREE.MeshStandardMaterial).envMapIntensity = 1.2; }
+        for (const x of mats) {
+          // solids are closed meshes: drawing their inside faces only adds overdraw and depth fights
+          if (x.transparent) { x.depthWrite = false; (x as THREE.MeshStandardMaterial).envMapIntensity = 1.2; }
+          else if (!m.name.startsWith('HALL') || x.name !== 'EID_Glass') x.side = THREE.FrontSide;
+        }
       }
       const n = o.name;
+      // the hall and the bays never move: skip their per-frame matrix updates
+      if (n === 'HALL' || n.startsWith('BAY_')) { o.updateMatrix(); o.matrixAutoUpdate = false; }
       if (n.startsWith('MILL_JAR')) p.jars.push(o);
       else if (n.startsWith('MILL_WHEEL')) p.wheels.push(o);
       else if (n.startsWith('TUMBLER')) p.tumblers.push(o);
@@ -246,10 +253,10 @@ function Lights() {
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={14}
-        shadow-camera-bottom={-14}
+        shadow-camera-left={-34}
+        shadow-camera-right={34}
+        shadow-camera-top={17}
+        shadow-camera-bottom={-17}
         shadow-camera-near={1}
         shadow-camera-far={70}
       />
@@ -257,15 +264,23 @@ function Lights() {
   );
 }
 
+// High-density screens get enough smoothing from the extra pixels, so they skip multisampling;
+// touch devices (phones, tablets) cap the pixel ratio lower.
+const isBrowser = typeof window !== 'undefined';
+const DPR = isBrowser ? window.devicePixelRatio : 1;
+const TOUCH = isBrowser && window.matchMedia('(pointer: coarse)').matches;
+const AA = DPR < 1.5;
+const DPR_MAX = TOUCH ? 1.5 : 1.75;
+
 export default function Scene() {
   return (
     <Canvas
       className="!fixed inset-0"
       shadows="soft"
-      dpr={[1, 1.75]}
-      camera={{ fov: 38, near: 0.3, far: 160, position: [-31, 16, 25] }}
-      gl={{ antialias: true, powerPreference: 'high-performance', stencil: false }}
-      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
+      dpr={[1, DPR_MAX]}
+      camera={{ fov: 38, near: 0.5, far: 140, position: [-31, 16, 25] }}
+      gl={{ antialias: AA, powerPreference: 'high-performance', stencil: false }}
+      onCreated={({ gl }) => { (window as unknown as { __gl: THREE.WebGLRenderer }).__gl = gl; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
     >
       <Lights />
       <Suspense fallback={null}>
@@ -273,6 +288,7 @@ export default function Scene() {
       </Suspense>
       <Director />
       <FrameMonitor />
+      <BatchRenderer />
     </Canvas>
   );
 }

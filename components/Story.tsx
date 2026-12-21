@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { DEPARTMENTS, CONTACT_URL } from '@/lib/content';
 import { drive, useUI } from '@/lib/state';
 import { pins } from './Scene';
+import { BatchSlot } from './Batch';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -77,11 +78,14 @@ function Explore() {
         </button>
       ))}
       {d && (
-        <section aria-live="polite" className="panel pointer-events-auto absolute right-5 bottom-5 left-5 md:right-auto md:bottom-8 md:left-8 md:w-[400px]">
+        <section aria-live="polite" className="pointer-events-auto absolute right-5 bottom-5 left-5 md:right-auto md:bottom-8 md:left-8 md:w-[400px]">
+          <BatchSlot stage={focus + 1} />
+          <div className="panel panel-under">
           <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(focus + 1)} / 07</p>
           <h2 className="font-heading mt-1 text-[24px] font-bold tracking-[-0.02em] text-ink">{d.name}</h2>
           <p className="mt-3 text-[15px] leading-relaxed text-body">{d.body}</p>
           <p className="mt-4 border-t border-line pt-3 text-[13px] text-mute">In this bay: {d.bay}</p>
+          </div>
         </section>
       )}
     </div>
@@ -132,20 +136,26 @@ export default function Story() {
       </div>
       <main id="top" ref={root} className={`story relative z-10 ${mode === 'explore' ? 'is-hidden' : ''}`}>
         <section data-scene className="flex min-h-[100svh] items-end px-5 pt-24 pb-32 md:px-8 lg:items-center lg:pb-24">
-          <div className="panel max-w-[520px]">
+          <div className="max-w-[520px]">
+            <BatchSlot stage={0} />
+            <div className="panel panel-under">
             <h1 className="font-heading text-[clamp(2.1rem,1.4rem+2.6vw,3.4rem)] leading-[1.04] font-bold tracking-[-0.035em] text-ink">From raw diamond to graded powder</h1>
             <p className="mt-4 text-[16px] leading-relaxed text-body">Follow one batch through the seven departments of the E.I.D process floor, from the mills to final inspection.</p>
             <p className="mt-5 text-[13px] text-mute">Scroll to follow the batch, or pick a department below.</p>
+            </div>
           </div>
         </section>
 
         {DEPARTMENTS.map((d, i) => (
           <section key={d.id} id={d.id} data-scene className="flex min-h-[100svh] items-end px-5 pb-[84px] md:px-8 lg:min-h-[135svh] lg:items-center lg:pb-0">
-            <article className="panel w-full max-w-[440px]">
+            <article className="w-full max-w-[440px]">
+              <BatchSlot stage={i + 1} />
+              <div className="panel panel-under">
               <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(i + 1)} / 07</p>
               <h2 className="font-heading mt-1 text-[clamp(1.6rem,1.2rem+1.4vw,2.25rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{d.name}</h2>
               <p className="mt-3 text-[15.5px] leading-relaxed text-body">{d.body}</p>
               <p className="mt-4 border-t border-line pt-3 text-[13px] text-mute">In this bay: {d.bay}</p>
+              </div>
             </article>
           </section>
         ))}
