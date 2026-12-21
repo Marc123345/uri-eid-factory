@@ -9,6 +9,7 @@ import { modelUrl } from '@/lib/models';
 import { BAY_X, AISLE_Z } from '@/lib/content';
 import { drive, useUI } from '@/lib/state';
 import { BatchRenderer } from './Batch';
+import { FloorLogo } from './FloorLogo';
 import { applySurface } from '@/lib/surfaces';
 
 /** DOM pins (explore mode) register here; the render loop positions them. */
@@ -291,6 +292,7 @@ export default function Scene() {
       <Director />
       <FrameMonitor />
       <BatchRenderer />
+      <FloorLogo />
     </Canvas>
   );
 }

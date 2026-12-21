@@ -468,7 +468,7 @@ YEL = mat('EID_Safety_Yellow', '#e0ad12', 0.0, 0.45, coat=0.2)
 GRN = mat('EID_Safety_Green', '#1d7a4c', 0.0, 0.4, emit='#2fa86a', estr=0.6)
 GALV = mat('EID_Galv', '#a9aeb2', 0.8, 0.5)
 # saw-cut joints in the concrete aisle
-for zj in (5.6,):
+for zj in (6.75,):
     bx((X1 - X0, 0.004, 0.014), ((X0 + X1) / 2, 0.001, zj), DARK)
 for k in range(8):
     xj = BAY_X[0] - BAY_W / 2 + BAY_W * k
