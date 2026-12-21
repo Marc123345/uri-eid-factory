@@ -49,6 +49,9 @@ const SURFACES: Record<string, Surf> = {
   EID_Machine_Navy: { scale: 1.6, col: 'c *= 0.94 + 0.09 * n.r;', rough: 'r = clamp(r + (n.g - 0.5) * 0.14, 0.0, 1.0);' },
   EID_Machine_Grey: { scale: 1.6, col: 'c *= 0.97 + 0.05 * n.r;', rough: 'r = clamp(r + (n.g - 0.5) * 0.16, 0.0, 1.0);' },
   EID_Bench_Top: { scale: 1.2, col: 'c *= (0.95 + 0.07 * n.r) * (0.97 + 0.05 * n.g);', rough: 'r = clamp(r + (n.g - 0.5) * 0.2, 0.0, 1.0);' },
+  EID_Galv: { scale: 1.4, col: 'c *= 0.88 + 0.2 * n.r * n.g + 0.06 * n.g;', rough: 'r = clamp(r + (n.r - 0.5) * 0.3, 0.1, 1.0);' },
+  EID_Safety_Yellow: { scale: 1.6, col: 'c *= 0.94 + 0.08 * n.r;', rough: 'r = clamp(r + (n.g - 0.5) * 0.2, 0.0, 1.0);' },
+  EID_Safety_Red: { scale: 1.6, col: 'c *= 0.96 + 0.06 * n.r;', rough: 'r = clamp(r + (n.g - 0.5) * 0.15, 0.0, 1.0);' },
   EID_Graphite: { scale: 1.6, col: 'c *= 0.95 + 0.08 * n.r;', rough: 'r = clamp(r + (n.g - 0.5) * 0.2, 0.0, 1.0);' },
 };
 

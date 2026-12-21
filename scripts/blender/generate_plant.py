@@ -461,6 +461,82 @@ for r in range(3):
         vcyl(0.05, y + 0.01, y + 0.06 + 0.03 * ((r + c) % 3), x, czb + 0.26, GRIT if (r + c) % 2 else CLOUD, 14)
         vcyl(0.057, y + 0.14, y + 0.17, x, czb + 0.26, NAVY if c % 3 else DARK, 16)
 
+# ------------------------------------------------------------------ plant services and safety details
+BAY = -1
+RED = mat('EID_Safety_Red', '#b3261e', 0.0, 0.4, coat=0.3)
+YEL = mat('EID_Safety_Yellow', '#e0ad12', 0.0, 0.45, coat=0.2)
+GRN = mat('EID_Safety_Green', '#1d7a4c', 0.0, 0.4, emit='#2fa86a', estr=0.6)
+GALV = mat('EID_Galv', '#a9aeb2', 0.8, 0.5)
+# saw-cut joints in the concrete aisle
+for zj in (5.6,):
+    bx((X1 - X0, 0.004, 0.014), ((X0 + X1) / 2, 0.001, zj), DARK)
+for k in range(8):
+    xj = BAY_X[0] - BAY_W / 2 + BAY_W * k
+    bx((0.014, 0.004, 4.1), (xj, 0.001, 4.95), DARK)
+# cable tray along the back wall, a conduit drop and a control box in every bay
+TY = 4.05
+bx((X1 - X0 - 0.6, 0.02, 0.32), ((X0 + X1) / 2, TY, -4.72), GALV)
+for zt in (-4.87, -4.57):
+    bx((X1 - X0 - 0.6, 0.09, 0.015), ((X0 + X1) / 2, TY + 0.045, zt), GALV)
+for x in BAY_X:
+    cx = x + 2.25
+    vcyl(0.022, 2.05, TY, cx, -4.93, GALV, 12)
+    bx((0.42, 0.52, 0.16), (cx, 1.8, -4.9), GREY, 0.01)
+    bx((0.12, 0.07, 0.01), (cx - 0.08, 1.95, -4.817), SCREEN)
+    for b in range(3):
+        bx((0.035, 0.035, 0.012), (cx + 0.06 + b * 0.05, 1.95, -4.817), NAVY if b else RED)
+    for hy in range(4):
+        bx((0.03, 0.03, 0.6), (cx - 0.2 + hy * 0.13, TY - 0.03, -4.72), STEEL)  # tray hangers
+# sprinkler main under the roof, a head every few metres
+xcyl(0.05, X0 + 0.5, X1 - 0.5, 6.05, 0.9, RED, 16)
+xh = X0 + 1.5
+while xh < X1 - 1:
+    vcyl(0.014, 5.85, 6.0, xh, 0.9, RED, 8)
+    vcyl(0.035, 5.8, 5.85, xh, 0.9, STEEL, 12, r_top=0.012)
+    xh += 3.5
+# fire extinguishers + signs on the back columns
+for k in range(1, 7):
+    xc = BAY_X[0] - BAY_W / 2 + BAY_W * k
+    ex, ez = xc + 0.22, -4.6
+    vcyl(0.085, 0.55, 1.02, ex, ez, RED, 24, 0.02)
+    vcyl(0.05, 1.02, 1.07, ex, ez, RED, 16, r_top=0.03)
+    vcyl(0.018, 1.07, 1.13, ex, ez, DARK, 10)
+    bx((0.12, 0.02, 0.03), (ex + 0.05, 1.13, ez), DARK)
+    bx((0.016, 0.36, 0.016), (ex - 0.095, 0.86, ez + 0.03), RUBBER)  # hose
+    bx((0.2, 0.04, 0.05), (ex, 0.8, ez - 0.1), STEEL)                # wall bracket
+    bx((0.22, 0.22, 0.01), (ex, 1.55, -4.7), RED)
+    bx((0.12, 0.12, 0.004), (ex, 1.55, -4.693), PAINT)
+# yellow bollards guarding the aisle columns
+for k in range(8):
+    xc = BAY_X[0] - BAY_W / 2 + BAY_W * k
+    vcyl(0.07, 0.0, 1.05, xc, 3.25, YEL, 20, 0.02)
+    vcyl(0.074, 0.62, 0.7, xc, 3.25, DARK, 20)
+# exit door on the end wall
+bx((0.05, 2.25, 1.1), (X0 + 0.11, 1.125, 0.9), GREY, 0.01)
+bx((0.06, 2.35, 0.06), (X0 + 0.12, 1.175, 0.32), STRUCT)
+bx((0.06, 2.35, 0.06), (X0 + 0.12, 1.175, 1.48), STRUCT)
+bx((0.06, 0.06, 1.22), (X0 + 0.12, 2.32, 0.9), STRUCT)
+bx((0.04, 0.05, 0.7), (X0 + 0.15, 1.05, 0.9), STEEL)             # push bar
+bx((0.04, 0.16, 0.42), (X0 + 0.13, 2.6, 0.9), GRN)               # lit exit sign
+
+BAY = 1
+xs = BAY_X[1] + 2.95
+# combination safety shower / eyewash in the chemical bay
+vcyl(0.025, 0.0, 2.3, xs, -4.55, YEL, 12)
+vcyl(0.17, 0.02, 0.05, xs, -4.55, YEL, 24)
+bx((0.025, 0.025, 0.35), (xs, 2.3, -4.38), YEL)
+vcyl(0.15, 2.18, 2.24, xs, -4.2, YEL, 24, r_top=0.05)
+bx((0.025, 0.025, 0.28), (xs, 1.0, -4.42), YEL)
+vcyl(0.13, 0.98, 1.06, xs, -4.27, YEL, 24, r_top=0.16)
+bx((0.2, 0.2, 0.01), (xs, 2.55, -4.98), GRN)
+# floor drains in the wet bays
+for bi in (1, 2):
+    BAY = bi
+    dx, dz = BAY_X[bi] - 2.4, 1.9
+    bx((0.6, 0.006, 0.3), (dx, 0.011, dz), DARK)
+    for sl in range(7):
+        bx((0.6, 0.004, 0.018), (dx, 0.016, dz - 0.12 + sl * 0.04), STEEL)
+
 # ------------------------------------------------------------------ the batch tote (placed by the site)
 BAY = -1
 t = [box('tr', S(1.1, 0.06, 0.75), T(0, 0.3, 0), NAVY, 0.012)]

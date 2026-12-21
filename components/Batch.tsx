@@ -102,6 +102,71 @@ function diamondMat(o: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
   });
 }
 
+const NOISE3 = `
+float dHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float dNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dHash(i), dHash(i + vec3(1,0,0)), f.x), mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x), mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float dFbm(vec3 p) { return 0.55 * dNoise(p) + 0.3 * dNoise(p * 2.13) + 0.15 * dNoise(p * 4.37); }`;
+
+/** Micro surface relief in the grain's own space: etch pits, fracture texture, nickel nodules.
+ *  freq = features per grain radius, amp = relief height, rough = roughness spread. */
+function detail<M extends THREE.MeshStandardMaterial>(m: M, freq: number, amp: number, rough: number, ridged = false) {
+  m.customProgramCacheKey = () => `det:${freq}:${amp}:${rough}:${ridged}`;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDet;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDet = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vDet;${NOISE3}
+vec3 detPerturb(vec3 pos, vec3 n, vec2 dH) { vec3 sx = dFdx(pos), sy = dFdy(pos); vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1); vec3 g = sign(det) * (dH.x * r1 + dH.y * r2); return normalize(abs(det) * n - g); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + (dFbm(vDet * ${(freq * 0.5).toFixed(2)}) - 0.5) * ${rough.toFixed(3)}, 0.02, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ float h = dFbm(vDet * ${freq.toFixed(2)}); ${ridged ? 'h = 1.0 - abs(2.0 * h - 1.0); h = h * h;' : ''}
+  h *= ${amp.toFixed(4)}; normal = detPerturb(-vViewPosition, normal, vec2(dFdx(h), dFdy(h))); }`);
+  };
+  return m;
+}
+
+/** Dark mineral inclusions inside a share of the grains (opaque, so the transmission pass refracts them). */
+function inclusions(meshes: THREE.InstancedMesh[], share: number, r: () => number) {
+  const out: THREE.Matrix4[] = []; const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  for (const im of meshes) for (let k = 0; k < im.count; k++) {
+    if (r() > share) continue;
+    im.getMatrixAt(k, m); m.decompose(p, q, sc);
+    const n = 1 + Math.floor(r() * 3);
+    for (let j = 0; j < n; j++) {
+      const off = randDir(r).multiplyScalar(sc.x * 0.35 * r());
+      const s = sc.x * (0.05 + r() * 0.09);
+      out.push(new THREE.Matrix4().compose(p.clone().add(off), new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6)), new THREE.Vector3(s, s * (0.3 + r() * 0.5), s)));
+    }
+  }
+  const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.6, metalness: 0.2, flatShading: true }), Math.max(1, out.length));
+  out.forEach((mm, i) => im.setMatrixAt(i, mm)); im.count = out.length; im.frustumCulled = false;
+  return im;
+}
+
+/** Fine particles drifting down inside a settling column (child of the liquid, so y runs 0..1). */
+function settlingSpecks(n: number, radius: number, speeds: number[], period: number, phase: number, r: () => number, color: string) {
+  const pos = new Float32Array(n * 3), y0 = new Float32Array(n), sp = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = r() * 6.2832, d = Math.sqrt(r()) * radius; pos[i * 3] = Math.cos(a) * d; pos[i * 3 + 2] = Math.sin(a) * d; y0[i] = r(); sp[i] = speeds[Math.floor(r() * speeds.length)] * (0.85 + r() * 0.3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aY0', new THREE.BufferAttribute(y0, 1)); g.setAttribute('aS', new THREE.BufferAttribute(sp, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uT: { value: 0 }, uPhase: { value: phase }, uPeriod: { value: period }, uCol: { value: new THREE.Color(color) }, uPx: { value: 1 } },
+    vertexShader: `attribute float aY0; attribute float aS; uniform float uT, uPhase, uPeriod, uPx; varying float vA;
+      void main(){ float t = mod(uT + uPhase, uPeriod); float sed = 0.02 + 0.10 * clamp(t / uPeriod * 1.6, 0.0, 1.0);
+        float y = aY0 - aS * t; vA = step(sed, y);
+        vec4 mv = modelViewMatrix * vec4(position.x, y, position.z, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = vA * uPx * (0.8 + fract(aY0 * 91.7) * 0.8); }`,
+    fragmentShader: `uniform vec3 uCol; varying float vA; void main(){ if (vA < 0.5) discard; vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard; gl_FragColor = vec4(uCol, 0.42);
+      #include <colorspace_fragment>
+    }`,
+  });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 2.5;
+  return { pts, mat };
+}
+
 /** Suspension in a column: opacity below settling fronts that sink, plus sediment building at the base.
  *  The liquid geometry runs y = 0 (bottom) .. 1 (top). */
 function suspensionMat(color: string, speeds: number[], period: number, settled: string, amp = 0.24) {
@@ -131,9 +196,9 @@ function suspensionMat(color: string, speeds: number[], period: number, settled:
 function semMat() {
   return new THREE.ShaderMaterial({
     uniforms: { uScan: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW;
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vO;
       void main(){
-        vec4 p = vec4(position,1.);
+        vec4 p = vec4(position,1.); vO = position;
         #ifdef USE_INSTANCING
         p = instanceMatrix * p; vec3 n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
         #else
@@ -141,14 +206,15 @@ function semMat() {
         #endif
         vec4 w = modelMatrix * p; vW = w.xyz; vN = n; vV = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uScan; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    fragmentShader: `uniform float uScan; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vO;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }${NOISE3}
       void main(){
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));         // faceted, like the real grains
         float c = clamp(abs(dot(n, normalize(vV))), 0.0, 1.0);
         float edge = pow(1.0 - c, 2.0);                          // secondary-electron edge effect
         float g = 0.03 + 0.07 * c + 0.75 * edge + 0.1 * max(dot(n, normalize(vec3(-0.4,0.8,0.3))), 0.0);
         g += (h(gl_FragCoord.xy + floor(uScan * 60.0)) - 0.5) * 0.07;
+        g *= 0.86 + 0.28 * dFbm(vO * 5.0);                      // surface texture and growth steps on the faces
         g += smoothstep(0.03, 0.0, abs(vW.z - uScan)) * 0.25;
         gl_FragColor = vec4(vec3(g), 1.0);
         #include <colorspace_fragment>
@@ -192,31 +258,27 @@ function buildStages(): Stage[] {
   const tint = (...hex: string[]) => () => new THREE.Color(hex[Math.floor(r() * hex.length)]);
 
   // 0 rough: natural stones, frosted skins, colourless to yellow, brown and grey
-  const roughMat = diamondMat({ roughness: 0.26, transmission: 0.92, thickness: 0.8, dispersion: 0.15, attenuationColor: new THREE.Color('#e6dcc0'), attenuationDistance: 3 });
-  stages.push({
-    group: grp(...scatter(roughs, roughMat, 18, (_, m) => m.compose(ball(1.1), rot(), S(0.2 + r() * 0.16)), tint('#ffffff', '#f6f0dc', '#efe1b4', '#e4d3a8', '#cbbfa8', '#b9b6ae', '#d9c79a'))),
-    cam: [0, 0.5, 5.0], spin: true, backdrop: true,
-  });
+  const roughMat = detail(diamondMat({ roughness: 0.26, transmission: 0.92, thickness: 0.8, dispersion: 0.15, attenuationColor: new THREE.Color('#e6dcc0'), attenuationDistance: 3 }), 7, 0.0035, 0.35);
+  const roughGrains = scatter(roughs, roughMat, 18, (_, m) => m.compose(ball(1.1), rot(), S(0.2 + r() * 0.16)), tint('#ffffff', '#f6f0dc', '#efe1b4', '#e4d3a8', '#cbbfa8', '#b9b6ae', '#d9c79a'));
+  stages.push({ group: grp(...roughGrains, inclusions(roughGrains, 0.55, r)), cam: [0, 0.5, 5.0], spin: true, backdrop: true });
 
   // 1 crushed and tumbled: sharp shards plus blockier tumbled grains, still dull with fines and residue
-  const crushMat = diamondMat({ roughness: 0.16, transmission: 0.88, thickness: 0.7, dispersion: 0.2, attenuationColor: new THREE.Color('#cfccc2'), attenuationDistance: 1.6 });
-  stages.push({
-    group: grp(
-      ...scatter(shards, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.07 + r() * 0.05)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#b6b3ac', '#8f8c86')),
-      ...scatter(blocks, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.065 + r() * 0.035)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#a9a69f')),
-    ),
-    cam: [0, 0.45, 5.0], spin: true, backdrop: true,
-  });
+  const crushMat = detail(diamondMat({ roughness: 0.16, transmission: 0.88, thickness: 0.7, dispersion: 0.2, attenuationColor: new THREE.Color('#cfccc2'), attenuationDistance: 1.6 }), 5, 0.0025, 0.25, true);
+  const crushed = [
+    ...scatter(shards, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.07 + r() * 0.05)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#b6b3ac', '#8f8c86')),
+    ...scatter(blocks, crushMat, 80, (_, m) => m.compose(ball(1.2), rot(), S(0.065 + r() * 0.035)), tint('#f2f0ea', '#e3e0d6', '#cfccc4', '#a9a69f')),
+  ];
+  // fines and chips from the mill travel with the grit until cleaning
+  const fines = scatter(shards, new THREE.MeshStandardMaterial({ color: '#c9c7c0', roughness: 0.55, flatShading: true }), 320, (_, m) => m.compose(ball(1.3), rot(), S(0.012 + r() * 0.016)));
+  stages.push({ group: grp(...crushed, ...fines, inclusions(crushed, 0.18, r)), cam: [0, 0.45, 5.0], spin: true, backdrop: true });
 
   // 2 cleaned: water-clear grit, strong glints
-  const cleanMat = diamondMat();
-  stages.push({
-    group: grp(...scatter(blocks, cleanMat, 120, (_, m) => m.compose(ball(1.15), rot(), S(0.075 + r() * 0.035)), tint('#ffffff', '#ffffff', '#fbf8ee', '#f6f1df'))),
-    cam: [0, 0.45, 5.0], spin: true, backdrop: true,
-  });
+  const cleanMat = detail(diamondMat(), 4, 0.0012, 0.04);
+  const cleanGrains = scatter(blocks, cleanMat, 120, (_, m) => m.compose(ball(1.15), rot(), S(0.075 + r() * 0.035)), tint('#ffffff', '#ffffff', '#fbf8ee', '#f6f1df'));
+  stages.push({ group: grp(...cleanGrains, inclusions(cleanGrains, 0.12, r)), cam: [0, 0.45, 5.0], spin: true, backdrop: true });
 
   // 3 nickel coated: dark grey metal, spiky
-  const niMat = new THREE.MeshStandardMaterial({ color: '#868a8e', metalness: 1, roughness: 0.46, flatShading: true, envMapIntensity: 1.2 });
+  const niMat = detail(new THREE.MeshStandardMaterial({ color: '#868a8e', metalness: 1, roughness: 0.46, flatShading: true, envMapIntensity: 1.2 }), 16, 0.004, 0.3);
   stages.push({
     group: grp(...scatter(coats, niMat, 60, (_, m) => m.compose(ball(1.1), rot(), S(0.095 + r() * 0.03)))),
     cam: [0, 0.45, 5.0], spin: true, backdrop: true,
@@ -242,36 +304,53 @@ function buildStages(): Stage[] {
   const cloth = new THREE.Mesh(new THREE.CircleGeometry(0.995, 96), new THREE.MeshStandardMaterial({ map: wire, alphaMap: wire, alphaTest: 0.25, metalness: 0.85, roughness: 0.35, side: THREE.DoubleSide }));
   cloth.rotation.x = -Math.PI / 2;
   const sieveGrit = scatter(blocks, cleanMat, 110, (_, m) => { const a = r() * 6.28, d = Math.sqrt(r()) * 0.88; const k = 0.075 * (0.92 + r() * 0.16); m.compose(v(Math.cos(a) * d, k * 0.72, Math.sin(a) * d), rot(), S(k)); }, tint('#ffffff', '#fbf8ee'));
-  const shaker = grp(frame, lip, foot, cloth, ...sieveGrit);
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.995, 0.008, 6, 96), stain); seam.rotation.x = Math.PI / 2; seam.position.y = 0.0;
+  const tag = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.01), new THREE.MeshStandardMaterial({ color: '#e6e8ea', metalness: 0.9, roughness: 0.22 }));
+  tag.position.set(0, 0.14, 1.004);
+  const rivets = scatter([new THREE.SphereGeometry(1, 8, 6)], stain, 2, (i, m) => m.compose(v(i ? 0.11 : -0.11, 0.14, 1.01), new THREE.Quaternion(), S(0.008)));
+  const sieveFines = scatter(shards, cleanMat, 160, (_, m) => { const a = r() * 6.28, d = 0.6 + Math.sqrt(r()) * 0.38; const k = 0.012 + r() * 0.012; m.compose(v(Math.cos(a) * Math.min(d, 0.97), k * 0.5, Math.sin(a) * Math.min(d, 0.97)), rot(), S(k)); });
+  const shaker = grp(frame, lip, foot, cloth, seam, tag, ...rivets, ...sieveGrit, ...sieveFines);
   stages.push({ group: grp(shaker), cam: [0, 2.3, 2.6], tgt: [0, -0.05, 0], fov: 34, backdrop: true, tick: (t) => { shaker.position.x = Math.sin(t * 9) * 0.006; shaker.position.z = Math.cos(t * 9) * 0.006; shaker.rotation.y = t * 0.08; } });
 
   // 5 sedimentation: three graduated glass columns at different points in the settle
   const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: 0.04, transparent: true, opacity: 0.16, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
   const gradMat = new THREE.MeshBasicMaterial({ color: '#e9eef5', transparent: true, opacity: 0.55, depthWrite: false });
   const baseMat = new THREE.MeshStandardMaterial({ color: '#dfe5ec', roughness: 0.15, metalness: 0 });
-  const cols = new THREE.Group(); const susp: THREE.ShaderMaterial[] = [];
+  const cols = new THREE.Group(); const susp: THREE.ShaderMaterial[] = []; const specks: THREE.ShaderMaterial[] = [];
+  const glassRim = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, opacity: 0.45, envMapIntensity: 2, depthWrite: false });
   [-0.95, 0, 0.95].forEach((x, i) => {
     const H = 2.1, R = 0.26, L = H * 0.86;
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 48, 1, true), glass); tube.position.set(x, 0, 0); tube.renderOrder = 3;
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.12, R + 0.14, 0.05, 48), baseMat); base.position.set(x, -H / 2 - 0.025, 0);
     const m = suspensionMat('#c3c8ce', [0.05, 0.11, 0.2], 14, '#8d9298', 0.3); m.uniforms.uPhase.value = i * 4.2; susp.push(m);
     const liq = liquid([[0.001, 0], [R - 0.012, 0], [R - 0.012, L], [0.001, L]], L, m); liq.position.set(x, -H / 2, 0);
-    cols.add(tube, base, liq);
+    const sp = settlingSpecks(130, R - 0.03, [0.05, 0.11, 0.2], 14, i * 4.2, r, '#eef1f5'); liq.add(sp.pts); specks.push(sp.mat);
+    const rimTop = new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 8, 48), glassRim); rimTop.rotation.x = Math.PI / 2; rimTop.position.set(x, H / 2, 0);
+    const menisc = new THREE.Mesh(new THREE.TorusGeometry(R - 0.016, 0.009, 6, 48, Math.PI * 2), glassRim); menisc.rotation.x = Math.PI / 2; menisc.position.set(x, -H / 2 + L + 0.004, 0);
+    cols.add(tube, base, liq, rimTop, menisc);
     for (let g = 1; g < 10; g++) { const tk = new THREE.Mesh(new THREE.PlaneGeometry(g % 5 === 0 ? 0.14 : 0.08, 0.008), gradMat); tk.position.set(x - R * 0.35, -H / 2 + (g / 10) * L, R + 0.002); tk.renderOrder = 4; cols.add(tk); }
   });
-  stages.push({ group: cols, cam: [0, 0.0, 4.9], tgt: [0, -0.18, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp) m.uniforms.uT.value = t; } });
+  stages.push({ group: cols, cam: [0, 0.0, 4.9], tgt: [0, -0.18, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp) m.uniforms.uT.value = t; for (const m of specks) { m.uniforms.uT.value = t; m.uniforms.uPx.value = Math.min(window.devicePixelRatio, 2); } } });
 
   // 6 centrifuge tubes: dark grey sub-micron suspension separating into clear liquid and a pellet
   const tubes = new THREE.Group(); const susp6: THREE.ShaderMaterial[] = [];
   const pp = new THREE.MeshPhysicalMaterial({ color: '#f3f5f7', roughness: 0.32, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
   const capMat = new THREE.MeshStandardMaterial({ color: '#2c3c6c', roughness: 0.45 });
   const prof = [[0.001, 0], [0.05, 0.02], [0.2, 0.32], [0.2, 1.75]].map(([x, y]) => new THREE.Vector2(x, y));
+  // printed scale (5..45 mL style ticks) and a frosted write-on patch, as on real conical tubes
+  const printMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(256, 512, (c) => {
+    c.clearRect(0, 0, 256, 512); c.fillStyle = 'rgba(255,255,255,0.92)'; c.font = '600 22px ui-sans-serif, system-ui, sans-serif'; c.textAlign = 'right';
+    for (let k = 0; k <= 45; k++) { const yy = 500 - k * 10.6; const long = k % 5 === 0; c.fillRect(40, yy, long ? 46 : 24, long ? 3 : 2); if (long && k) c.fillText(String(k), 36, yy + 8); }
+  }) });
   [-0.75, -0.25, 0.25, 0.75].forEach((x, i) => {
     const tb = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), pp); tb.position.set(x, -0.95, 0); tb.renderOrder = 3;
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.22, 40), capMat); cap.position.set(x, -0.95 + 1.86, 0);
     const m = suspensionMat('#4a4f55', [0.16], 9, '#25282c', 0.82); m.uniforms.uPhase.value = i * 2.1; susp6.push(m);
     const liq = liquid([[0.001, 0], [0.04, 0.02], [0.185, 0.31], [0.185, 1.35], [0.001, 1.35]], 1.35, m); liq.position.set(x, -0.95 + 0.012, 0);
-    tubes.add(tb, cap, liq);
+    const print = new THREE.Mesh(new THREE.CylinderGeometry(0.203, 0.203, 1.3, 32, 1, true, -0.75, 1.5), printMat); print.position.set(x, -0.95 + 0.32 + 0.65 + 0.06, 0); print.renderOrder = 4;
+    for (let th = 0; th < 3; th++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.006, 6, 40), pp); ring.rotation.x = Math.PI / 2; ring.position.set(x, -0.95 + 1.66 + th * 0.025, 0); tubes.add(ring); }
+    const men = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.007, 6, 40), pp); men.rotation.x = Math.PI / 2; men.position.set(x, -0.95 + 1.36, 0);
+    tubes.add(tb, cap, liq, print, men);
   });
   stages.push({ group: tubes, cam: [0, 0.05, 4.7], tgt: [0, -0.15, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp6) m.uniforms.uT.value = t; } });
 
@@ -282,7 +361,7 @@ function buildStages(): Stage[] {
   }));
   stub.rotation.x = -Math.PI / 2;
   const semGrains: THREE.Vector3[] = [];
-  for (let i = 0; i < 400 && semGrains.length < 24; i++) { const p = v((r() - 0.5) * 3.2, 0, (r() - 0.5) * 1.75); if (semGrains.every((o) => o.distanceTo(p) > 0.42)) semGrains.push(p); }
+  for (let i = 0; i < 400 && semGrains.length < 24; i++) { const p = v((r() - 0.5) * 3.2, 0, (r() - 0.5) * 1.75); if (semGrains.every((o) => o.distanceTo(p) > 0.42) && !(p.x > 0.1 && p.z > 0.62)) semGrains.push(p); }
   const bar = canvasTex(512, 64, (c) => {
     c.clearRect(0, 0, 512, 64);
     c.fillStyle = '#f2f2f2'; c.fillRect(300, 40, 180, 7);
@@ -290,7 +369,15 @@ function buildStages(): Stage[] {
   });
   const barM = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), new THREE.MeshBasicMaterial({ map: bar, transparent: true, depthWrite: false }));
   barM.rotation.x = -Math.PI / 2; barM.position.set(0.55, 0.01, 0.95);
-  const sem = grp(stub, barM, ...scatter(blocks, semM, semGrains.length, (i, m) => { const k = 0.15 + r() * 0.05; m.compose(semGrains[i].clone().setY(k * 0.6), rot(), S(k)); }));
+  const semSizes = semGrains.map(() => 0.15 + r() * 0.05);
+  const halo = canvasTex(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 10, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
+  const haloMat = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false });
+  const halos = semGrains.map((p, i) => { const h = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat); h.rotation.x = -Math.PI / 2; h.position.set(p.x, 0.003, p.z); h.scale.setScalar(semSizes[i] * 3.2); return h; });
+  const semFines: THREE.Vector3[] = [];
+  for (let i = 0; i < 600 && semFines.length < 70; i++) { const p = v((r() - 0.5) * 3.4, 0, (r() - 0.5) * 1.9); if (semGrains.every((o, j) => o.distanceTo(p) > semSizes[j] * 1.5) && !(p.x > 0.1 && p.z > 0.75)) semFines.push(p); }
+  const sem = grp(stub, ...halos, barM,
+    ...scatter(blocks, semM, semGrains.length, (i, m) => { const k = semSizes[i]; m.compose(semGrains[i].clone().setY(k * 0.6), rot(), S(k)); }),
+    ...scatter(shards, semM, semFines.length, (i, m) => { const k = 0.02 + r() * 0.035; m.compose(semFines[i].clone().setY(k * 0.4), rot(), S(k)); }));
   stages.push({ group: sem, cam: [0, 4.0, 0.1201], tgt: [0, 0, 0.12], fov: 30, tick: (t) => { semM.uniforms.uScan.value = -1.1 + ((t * 0.35) % 1) * 2.2; } });
 
   return stages;
