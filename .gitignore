@@ -6,3 +6,4 @@ scripts/blender/__pycache__
 .env*
 *.tsbuildinfo
 .DS_Store
+.vercel
