@@ -12,5 +12,5 @@ export const drive = {
   focus: -1,
 };
 
-interface UI { mode: 'scroll' | 'explore'; scene: number; ready: boolean; focus: number; set: (s: Partial<UI>) => void }
-export const useUI = create<UI>((set) => ({ mode: 'scroll', scene: 0, ready: false, focus: -1, set: (s) => set(s) }));
+interface UI { mode: 'scroll' | 'explore'; scene: number; ready: boolean; focus: number; touring: boolean; set: (s: Partial<UI>) => void }
+export const useUI = create<UI>((set) => ({ mode: 'scroll', scene: 0, ready: false, focus: -1, touring: false, set: (s) => set(s) }));

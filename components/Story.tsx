@@ -7,7 +7,68 @@ import { BatchSlot } from './Batch';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
+/** Hands-free tour: scrolls the page itself, stopping at each department long enough to read it. */
+const HOLD = [4500, 9000, 9000, 9000, 9000, 9000, 9000, 9000, 6000]; // ms on hero, 01..07, closing
+const MOVE = 3200; // ms between stops
+
+function useTour() {
+  const touring = useUI((s) => s.touring);
+  const set = useUI((s) => s.set);
+  useEffect(() => {
+    if (!touring) return;
+    const stops = () => [...document.querySelectorAll<HTMLElement>('[data-scene]')].map((el) =>
+      Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, el.offsetTop + el.offsetHeight / 2 - innerHeight / 2)));
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const to = (y: number) => window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+    let raf = 0, timer = 0, alive = true;
+    const stop = () => { if (alive) set({ touring: false }); };
+    const move = (i: number) => {
+      const ys = stops();
+      if (i >= ys.length) { stop(); return; }
+      const from = window.scrollY, dest = ys[i];
+      const hold = () => { timer = window.setTimeout(() => move(i + 1), HOLD[i] ?? 8000); };
+      if (drive.reduced || Math.abs(dest - from) < 2) { to(dest); hold(); return; }
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - t0) / MOVE);
+        to(from + (dest - from) * ease(t));
+        if (t < 1) raf = requestAnimationFrame(step); else hold();
+      };
+      raf = requestAnimationFrame(step);
+    };
+    // start from the stop nearest to where the visitor is now
+    const ys = stops();
+    let start = 0;
+    ys.forEach((y, i) => { if (Math.abs(y - scrollY) < Math.abs(ys[start] - scrollY)) start = i; });
+    if (start >= ys.length - 1) start = 0;
+    move(start);
+    // any input of the visitor's own ends the tour
+    const opts = { passive: true } as AddEventListenerOptions;
+    const keys = (e: KeyboardEvent) => { if (!['Shift', 'Alt', 'Control', 'Meta', 'Tab'].includes(e.key)) stop(); };
+    addEventListener('wheel', stop, opts);
+    addEventListener('touchstart', stop, opts);
+    addEventListener('keydown', keys);
+    return () => {
+      alive = false; cancelAnimationFrame(raf); clearTimeout(timer);
+      removeEventListener('wheel', stop); removeEventListener('touchstart', stop); removeEventListener('keydown', keys);
+    };
+  }, [touring, set]);
+}
+
+function TourButton({ className = 'btn btn-line' }: { className?: string }) {
+  const touring = useUI((s) => s.touring);
+  const ready = useUI((s) => s.ready);
+  const set = useUI((s) => s.set);
+  return (
+    <button type="button" className={className} disabled={!ready} aria-pressed={touring}
+      onClick={() => set({ touring: !touring })}>
+      {touring ? 'Stop the tour' : 'Play the tour'}
+    </button>
+  );
+}
+
 function Header() {
+  const mode = useUI((s) => s.mode);
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-line bg-white px-5 py-3 md:px-8">
       <a href="#top" className="flex items-center gap-3" aria-label="E.I.D process floor, back to the start">
@@ -15,7 +76,10 @@ function Header() {
         <span className="font-heading text-[17px] font-bold tracking-[-0.02em] text-ink">E.I.D</span>
         <span className="hidden text-[13px] text-mute sm:inline">Process floor</span>
       </a>
-      <a href={CONTACT_URL} className="btn btn-solid">Contact E.I.D</a>
+      <div className="flex items-center gap-2">
+        {mode === 'scroll' && <TourButton />}
+        <a href={CONTACT_URL} className="btn btn-solid">Contact E.I.D</a>
+      </div>
     </header>
   );
 }
@@ -25,7 +89,11 @@ function RouteBar() {
   const scene = useUI((s) => s.scene);
   const mode = useUI((s) => s.mode);
   if (mode !== 'scroll') return null;
-  const go = (i: number) => document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ behavior: drive.reduced ? 'auto' : 'smooth' });
+  const set = useUI((s) => s.set);
+  const go = (i: number) => {
+    set({ touring: false });
+    document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ behavior: drive.reduced ? 'auto' : 'smooth' });
+  };
   return (
     <nav aria-label="Departments" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white">
       <ol className="grid grid-cols-7">
@@ -97,6 +165,7 @@ export default function Story() {
   const mode = useUI((s) => s.mode);
   const set = useUI((s) => s.set);
   const root = useRef<HTMLDivElement>(null);
+  useTour();
 
   // scroll -> scene index: interpolate the viewport centre between section centres
   useEffect(() => {
@@ -141,7 +210,10 @@ export default function Story() {
             <div className="panel panel-under">
             <h1 className="font-heading text-[clamp(2.1rem,1.4rem+2.6vw,3.4rem)] leading-[1.04] font-bold tracking-[-0.035em] text-ink">From raw diamond to graded powder</h1>
             <p className="mt-4 text-[16px] leading-relaxed text-body">Follow one batch through the seven departments of the E.I.D process floor, from the mills to final inspection.</p>
-            <p className="mt-5 text-[13px] text-mute">Scroll to follow the batch, or pick a department below.</p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+              <TourButton className="btn btn-solid" />
+              <p className="text-[13px] text-mute">Plays all seven departments on its own. Or scroll, or pick one below.</p>
+            </div>
             </div>
           </div>
         </section>
@@ -165,7 +237,7 @@ export default function Story() {
             <h2 className="font-heading text-[clamp(1.8rem,1.3rem+2vw,2.8rem)] leading-[1.06] font-bold tracking-[-0.03em] text-ink">Walk the floor yourself</h2>
             <p className="mt-4 text-[15.5px] leading-relaxed text-body">Look around the hall and open any department. When you know the grade you need, E.I.D’s team will match it to your application.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <button type="button" className="btn btn-solid" disabled={!ready} onClick={() => set({ mode: 'explore', focus: -1 })}>Explore the floor</button>
+              <button type="button" className="btn btn-solid" disabled={!ready} onClick={() => set({ mode: 'explore', focus: -1, touring: false })}>Explore the floor</button>
               <a href={CONTACT_URL} className="btn btn-line">Ask E.I.D about a grade</a>
             </div>
             <p className="mt-6 border-t border-line pt-3 text-[12px] leading-relaxed text-mute">A 3D concept by Marc Friedman for E.I.D Ltd. The equipment is illustrative, not a plan of the real factory.</p>
