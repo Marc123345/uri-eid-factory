@@ -1,11 +1,5 @@
-import Scene from '@/components/Scene';
-import Story from '@/components/Story';
+import TourPlayer from '@/components/TourPlayer'
 
 export default function Page() {
-  return (
-    <>
-      <Scene />
-      <Story />
-    </>
-  );
+  return <TourPlayer />
 }
