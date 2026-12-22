@@ -97,7 +97,7 @@ function Header() {
       </a>
       <div className="flex items-center gap-2">
         {mode === 'scroll' && <TourButton />}
-        <a href={CONTACT_URL} className="btn btn-solid">Contact E.I.D</a>
+        <a href={CONTACT_URL} target="_top" className="btn btn-solid">Contact E.I.D</a>
       </div>
     </header>
   );
@@ -123,7 +123,7 @@ function RouteBar() {
             <li key={d.id} className="border-line [&:not(:first-child)]:border-l">
               <button
                 type="button"
-                onClick={() => go(i)}
+                aria-label={d.name} onClick={() => go(i)}
                 aria-current={on ? 'step' : undefined}
                 className={`route-step group relative flex w-full flex-col items-start gap-1 px-2 pt-3 pb-3 text-left md:px-4 ${on ? 'is-on' : ''}`}
               >
@@ -166,7 +166,7 @@ function Explore() {
       ))}
       {d && (
         <section aria-live="polite" className="pointer-events-auto absolute right-5 bottom-5 left-5 md:right-auto md:bottom-8 md:left-8 md:w-[400px]">
-          <BatchSlot stage={focus + 1} />
+          <BatchSlot stage={focus === 5 ? 4 : focus + 1} />
           <div className="panel panel-under">
           <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(focus + 1)} / 07</p>
           <h2 className="font-heading mt-1 text-[24px] font-bold tracking-[-0.02em] text-ink">{d.name}</h2>
@@ -241,7 +241,7 @@ export default function Story() {
         {DEPARTMENTS.map((d, i) => (
           <section key={d.id} id={d.id} data-scene className="flex min-h-[100svh] items-end px-5 pb-[84px] md:px-8 lg:min-h-[135svh] lg:items-center lg:pb-0">
             <article className="w-full max-w-[440px]">
-              <BatchSlot stage={i + 1} />
+              <BatchSlot stage={i === 5 ? 4 : i + 1} />
               <div className="panel panel-under">
               <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(i + 1)} / 07</p>
               <h2 className="font-heading mt-1 text-[clamp(1.6rem,1.2rem+1.4vw,2.25rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{d.name}</h2>
@@ -258,7 +258,7 @@ export default function Story() {
             <p className="mt-4 text-[15.5px] leading-relaxed text-body">Look around the hall and open any department. When you know the grade you need, E.I.D’s team will match it to your application.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" className="btn btn-solid" disabled={!ready} onClick={() => set({ mode: 'explore', focus: -1, touring: false })}>Explore the floor</button>
-              <a href={CONTACT_URL} className="btn btn-line">Ask E.I.D about a grade</a>
+              <a href={CONTACT_URL} target="_top" className="btn btn-line">Ask E.I.D about a grade</a>
             </div>
             <p className="mt-6 border-t border-line pt-3 text-[12px] leading-relaxed text-mute">A 3D concept by Marc Friedman for E.I.D Ltd. The equipment is illustrative, not a plan of the real factory.</p>
           </div>

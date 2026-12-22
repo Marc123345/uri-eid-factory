@@ -23,6 +23,8 @@ function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3;
   if (i <= 0) return portrait ? { pos: V(-24, 30, 42), tgt: V(-2, 0, -1) } : { pos: V(-31, 16, 25), tgt: V(-10, 0.5, -1.5) };
   if (i >= 8) return portrait ? { pos: V(24, 30, 42), tgt: V(2, 0, -1) } : { pos: V(30, 15, 24), tgt: V(-3, 0.5, -1.5) };
   const x = BAY_X[i - 1];
+  if (i === 5) return { pos: V(x, 6, portrait ? 20 : 15), tgt: V(x - (wide ? 2.8 : 0), 0.6, -1.5) };
+  if (i === 6 || i === 7) return { pos: V(x, 2.55, portrait ? 3.5 : 1.25), tgt: V(x - (wide ? 0.85 : 0), 1.05, -3.75) };
   if (portrait) return { pos: V(x + 0.6, 5.2, 13.5), tgt: V(x, 0.3, -1.6) };
   return wide ? { pos: V(x + 1.2, 3.9, 9.3), tgt: V(x - 1.9, 0.75, -1.3) } : { pos: V(x + 0.6, 4.1, 10.5), tgt: V(x, 0.6, -1.4) };
 }

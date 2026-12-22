@@ -47,3 +47,12 @@ html.exploring { overflow: hidden; }
 @media (max-width: 640px) { .batch-view { aspect-ratio: 3.4 / 1; } }
 .batch-cap { position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 500; color: #eef2f8; text-shadow: 0 1px 2px rgba(5, 8, 16, 0.9), 0 0 8px rgba(5, 8, 16, 0.7); }
 .panel-under { border-top: 0; }
+
+@media (max-height: 740px) and (max-width: 1023px) {
+  .story .batch-view { aspect-ratio: 5 / 1; max-height: 96px; }
+  .story .panel { padding: 12px 16px; }
+  .story .panel p { font-size: 13px; margin-top: 6px; }
+  .story .panel h1, .story .panel h2 { font-size: 22px; }
+  .story section[data-scene] { padding-bottom: 62px; }
+  header .btn { padding: 0 9px; font-size: 12px; }
+}

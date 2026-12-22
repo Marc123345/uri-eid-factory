@@ -1,5 +1,5 @@
 // Copy restates what E.I.D's own website says about each process; "In this bay" names the equipment modelled.
-export const BAY_X = [-21, -14, -7, 0, 7, 14, 21];
+export const BAY_X = [-21, -14, -7, 0, 10.5, 19.3, 22.4];
 export const AISLE_Z = 3.2;
 
 export interface Department { id: string; name: string; body: string; bay: string }
@@ -8,7 +8,7 @@ export const DEPARTMENTS: Department[] = [
   {
     id: 'crushing',
     name: 'Crushing & Tumbling',
-    body: 'Raw diamond is crushed in E.I.D’s own mills, then tumbled to shape the crystals: sharp, free-cutting grains for some grades, blocky, strong crystals for others.',
+    body: "Raw diamond is crushed in E.I.D's own mills, to dictate shape and size. Sharp, free-cutting grains for some grades, blocky, strong crystals for others. In addition, natural grit can be tumbled for rotary applications.",
     bay: 'Ball mills, tumbling barrels',
   },
   {
@@ -31,21 +31,21 @@ export const DEPARTMENTS: Department[] = [
   },
   {
     id: 'micron',
-    name: 'Micron Grading',
-    body: 'Below mesh sizes, sedimentation and centrifugation classify the powder into micron grades for lapping, honing and polishing.',
-    bay: 'Sedimentation columns, settling tanks, centrifuge',
+    name: 'Micron & Sub-Micron Grading',
+    body: 'Sedimentation and centrifugation separate the powder into micron and sub-micron grades for lapping, honing and polishing.',
+    bay: 'Settling columns, centrifuges and clean bench',
   },
   {
-    id: 'submicron',
-    name: 'Sub-Micron Grading',
-    body: 'The finest fractions are classified below one micron, for the final polishing of silicon, sapphire, SiC and GaN wafers.',
-    bay: 'High-speed centrifuges, column rack, clean bench',
+    id: 'qc-mesh',
+    name: 'QC Mesh',
+    body: 'Mesh grades are thoroughly checked before release, using sieves, microscope and Image-Pro analysis (& T.i, TTi on demand).',
+    bay: 'Test sieves, microscope and image analysis',
   },
   {
-    id: 'qc',
-    name: 'QC Mesh, QC Micron',
-    body: 'Every batch is checked before release. Mesh grades by sieve, microscope and Image-Pro analysis; micron grades by Malvern particle size distribution and SEM.',
-    bay: 'Microscope and image analysis, particle size analyser, SEM, retained samples',
+    id: 'qc-micron',
+    name: 'QC Micron',
+    body: 'Micron grades are stringently tested by Malvern particle size distribution (PSD) and SEM.',
+    bay: 'Particle size analyser and scanning electron microscope',
   },
 ];
 
