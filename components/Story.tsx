@@ -89,7 +89,7 @@ function TourButton({ className = 'btn btn-line' }: { className?: string }) {
 function Header() {
   const mode = useUI((s) => s.mode);
   return (
-    <header className="fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-line bg-white px-5 py-3 md:px-8">
+    <header className="site-header fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-line bg-white px-5 py-3 md:px-8">
       <a href="#top" className="flex items-center gap-3" aria-label="E.I.D process floor, back to the start">
         <img src="/brand/eid-logo-solid.svg" alt="" width={28} height={28} className="brand-mark" />
         <span className="font-heading text-[17px] font-bold tracking-[-0.02em] text-ink">E.I.D</span>
@@ -147,7 +147,7 @@ function Explore() {
   const d = focus >= 0 ? DEPARTMENTS[focus] : null;
   return (
     <div className="fixed inset-0 z-20 pointer-events-none">
-      <div className="pointer-events-auto absolute top-[72px] left-5 flex items-center gap-4 md:left-8">
+      <div className="explore-bar pointer-events-auto absolute top-[72px] left-5 flex items-center gap-4 md:left-8">
         <button type="button" className="btn btn-solid" onClick={() => set({ mode: 'scroll', focus: -1 })}>Back to the tour</button>
         <p className="hidden text-[13px] text-ink md:block">Drag to look around, scroll to zoom, or choose a department.</p>
       </div>

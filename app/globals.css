@@ -14,6 +14,8 @@
 html { background: #eef0f2; color: var(--color-ink); }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 html.exploring { overflow: hidden; }
+html.embed .site-header { display: none; }
+html.embed .explore-bar { top: 16px; }
 
 /* the canvas sits behind; the story layer only takes pointer events on its panels */
 .story { pointer-events: none; transition: opacity 0.4s; }

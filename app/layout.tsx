@@ -14,7 +14,13 @@ export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${heading.variable}`}>
+    <html lang="en" className={`${body.variable} ${heading.variable}`} suppressHydrationWarning>
+      <head>
+        {/* ?embed=1: the tour runs inside the E.I.D site's overlay, which has its
+            own bar and Close button, so the tour's own header is hidden. Set
+            before first paint so the header never flashes. */}
+        <script dangerouslySetInnerHTML={{ __html: "if(/[?&]embed=1\\b/.test(location.search))document.documentElement.classList.add('embed')" }} />
+      </head>
       <body>{children}</body>
     </html>
   );
