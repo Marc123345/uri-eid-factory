@@ -7,6 +7,7 @@
 // angular and glassy; cleaned grit is clear with strong facet glints; electroless nickel coats grit in a dark grey,
 // spiky ("barbed") layer; micron powder is light grey and settles out of a cloudy suspension; sub-micron powder is
 // separated by centrifuge into a pellet; QC checks shape under SEM, which renders greyscale with bright edges.
+import { drive } from '@/lib/state';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -20,8 +21,8 @@ export const BATCH_CAPTIONS = [
   'Nickel-coated grit',
   'Grit retained on a test sieve',
   'Micron powder settling in columns',
-  'Sub-micron powder after the centrifuge',
-  'SEM check of the finished grade',
+  'Optical inspection · Mesh grains',
+  'SEM inspection · Micron powder',
 ];
 
 /** DOM slot inside a panel: the renderer draws the batch for `stage` into this element's rectangle. */
@@ -213,9 +214,9 @@ function semMat() {
         float c = clamp(abs(dot(n, normalize(vV))), 0.0, 1.0);
         float edge = pow(1.0 - c, 2.0);                          // secondary-electron edge effect
         float g = 0.03 + 0.07 * c + 0.75 * edge + 0.1 * max(dot(n, normalize(vec3(-0.4,0.8,0.3))), 0.0);
-        g += (h(gl_FragCoord.xy + floor(uScan * 60.0)) - 0.5) * 0.07;
+        g += (h(vW.xz * 375.0) - 0.5) * 0.07;
         g *= 0.86 + 0.28 * dFbm(vO * 5.0);                      // surface texture and growth steps on the faces
-        g += smoothstep(0.03, 0.0, abs(vW.z - uScan)) * 0.25;
+        g += (1.0 - smoothstep(0.0, 0.055, abs(vW.z - uScan))) * 0.19;
         gl_FragColor = vec4(vec3(g), 1.0);
         #include <colorspace_fragment>
       }`,
@@ -332,53 +333,60 @@ function buildStages(): Stage[] {
   });
   stages.push({ group: cols, cam: [0, 0.0, 4.9], tgt: [0, -0.18, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp) m.uniforms.uT.value = t; for (const m of specks) { m.uniforms.uT.value = t; m.uniforms.uPx.value = Math.min(window.devicePixelRatio, 2); } } });
 
-  // 6 centrifuge tubes: dark grey sub-micron suspension separating into clear liquid and a pellet
-  const tubes = new THREE.Group(); const susp6: THREE.ShaderMaterial[] = [];
-  const pp = new THREE.MeshPhysicalMaterial({ color: '#f3f5f7', roughness: 0.32, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
-  const capMat = new THREE.MeshStandardMaterial({ color: '#2c3c6c', roughness: 0.45 });
-  const prof = [[0.001, 0], [0.05, 0.02], [0.2, 0.32], [0.2, 1.75]].map(([x, y]) => new THREE.Vector2(x, y));
-  // printed scale (5..45 mL style ticks) and a frosted write-on patch, as on real conical tubes
-  const printMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(256, 512, (c) => {
-    c.clearRect(0, 0, 256, 512); c.fillStyle = 'rgba(255,255,255,0.92)'; c.font = '600 22px ui-sans-serif, system-ui, sans-serif'; c.textAlign = 'right';
-    for (let k = 0; k <= 45; k++) { const yy = 500 - k * 10.6; const long = k % 5 === 0; c.fillRect(40, yy, long ? 46 : 24, long ? 3 : 2); if (long && k) c.fillText(String(k), 36, yy + 8); }
-  }) });
-  [-0.75, -0.25, 0.25, 0.75].forEach((x, i) => {
-    const tb = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), pp); tb.position.set(x, -0.95, 0); tb.renderOrder = 3;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.22, 40), capMat); cap.position.set(x, -0.95 + 1.86, 0);
-    const m = suspensionMat('#4a4f55', [0.16], 9, '#25282c', 0.82); m.uniforms.uPhase.value = i * 2.1; susp6.push(m);
-    const liq = liquid([[0.001, 0], [0.04, 0.02], [0.185, 0.31], [0.185, 1.35], [0.001, 1.35]], 1.35, m); liq.position.set(x, -0.95 + 0.012, 0);
-    const print = new THREE.Mesh(new THREE.CylinderGeometry(0.203, 0.203, 1.3, 32, 1, true, -0.75, 1.5), printMat); print.position.set(x, -0.95 + 0.32 + 0.65 + 0.06, 0); print.renderOrder = 4;
-    for (let th = 0; th < 3; th++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.006, 6, 40), pp); ring.rotation.x = Math.PI / 2; ring.position.set(x, -0.95 + 1.66 + th * 0.025, 0); tubes.add(ring); }
-    const men = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.007, 6, 40), pp); men.rotation.x = Math.PI / 2; men.position.set(x, -0.95 + 1.36, 0);
-    tubes.add(tb, cap, liq, print, men);
+  // Optical inspection and SEM share a slide coordinate system and instanced contact shadows.
+  const halo = canvasTex(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 10, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,0.8)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
   });
-  stages.push({ group: tubes, cam: [0, 0.05, 4.7], tgt: [0, -0.15, 0], fov: 32, backdrop: true, tick: (t) => { for (const m of susp6) m.uniforms.uT.value = t; } });
+  const haloMat = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false });
+  const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const shadows = (points: THREE.Vector3[], sizes: number[]) =>
+    scatter([plane], haloMat, points.length, (i, m) => {
+      const p = points[i], k = sizes[i] * 3.2;
+      m.makeScale(k, 1, k).setPosition(p.x, 0.003, p.z);
+    });
 
-  // 7 SEM: greyscale micrograph of blocky monocrystalline grains on a stub, scan line, scale bar
+  // 6 reflected light microscope: a fixed reticle over a gently translating specimen.
+  const slide = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), new THREE.MeshBasicMaterial({
+    map: canvasTex(512, 256, (c) => {
+      const g = c.createRadialGradient(256, 128, 4, 256, 128, 185);
+      g.addColorStop(0, '#52677c'); g.addColorStop(1, '#111c2b');
+      c.fillStyle = g; c.fillRect(0, 0, 512, 256);
+    }),
+  }));
+  slide.rotation.x = -Math.PI / 2;
+  const grains = [v(0, 0, 0)], radii = [0.26];
+  for (let i = 0; i < 550 && grains.length < 60; i++) {
+    const p = v((r() - 0.5) * 8, 0, (r() - 0.5) * 2.2);
+    const k = 0.13 + r() * 0.105;
+    if (grains.every((g, j) => g.distanceTo(p) > (k + radii[j]) * 1.2)) {
+      grains.push(p); radii.push(k);
+    }
+  }
+  const optical = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.23, metalness: 0.32, envMapIntensity: 1.65 });
+  const specimen = grp(slide, ...shadows(grains, radii),
+    ...scatter([...blocks.slice(0, 2), ...shards.slice(0, 2)], optical, grains.length,
+      (i, m) => m.compose(grains[i].clone().setY(radii[i] * 0.65), rot(), S(radii[i])),
+      tint('#e9bd72', '#f4dfab', '#e2ce9e', '#ffecca')));
+  stages.push({ group: specimen, cam: [0, 4, 0.0001],
+    tick: (t) => { specimen.position.x = drive.reduced ? 0 : 0.115 * Math.sin(t * 0.65); } });
+
+  // 7 SEM: simulated secondary-electron contrast. No calibrated scale is implied.
   const semM = semMat();
-  const stub = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({
+  const stub = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), new THREE.MeshBasicMaterial({
     map: canvasTex(512, 512, (c) => { const im = c.createImageData(512, 512); for (let i = 0; i < im.data.length; i += 4) { const g = 34 + r() * 22; im.data[i] = im.data[i + 1] = im.data[i + 2] = g; im.data[i + 3] = 255; } c.putImageData(im, 0, 0); }),
   }));
   stub.rotation.x = -Math.PI / 2;
   const semGrains: THREE.Vector3[] = [];
-  for (let i = 0; i < 400 && semGrains.length < 24; i++) { const p = v((r() - 0.5) * 3.2, 0, (r() - 0.5) * 1.75); if (semGrains.every((o) => o.distanceTo(p) > 0.42) && !(p.x > 0.1 && p.z > 0.62)) semGrains.push(p); }
-  const bar = canvasTex(512, 64, (c) => {
-    c.clearRect(0, 0, 512, 64);
-    c.fillStyle = '#f2f2f2'; c.fillRect(300, 40, 180, 7);
-    c.font = '500 26px ui-sans-serif, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('50 µm', 390, 30);
-  });
-  const barM = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), new THREE.MeshBasicMaterial({ map: bar, transparent: true, depthWrite: false }));
-  barM.rotation.x = -Math.PI / 2; barM.position.set(0.55, 0.01, 0.95);
+  for (let i = 0; i < 750 && semGrains.length < 56; i++) { const p = v((r() - 0.5) * 8, 0, (r() - 0.5) * 2.2); if (semGrains.every((o) => o.distanceTo(p) > 0.42)) semGrains.push(p); }
   const semSizes = semGrains.map(() => 0.15 + r() * 0.05);
-  const halo = canvasTex(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 10, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
-  const haloMat = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false });
-  const halos = semGrains.map((p, i) => { const h = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat); h.rotation.x = -Math.PI / 2; h.position.set(p.x, 0.003, p.z); h.scale.setScalar(semSizes[i] * 3.2); return h; });
   const semFines: THREE.Vector3[] = [];
-  for (let i = 0; i < 600 && semFines.length < 70; i++) { const p = v((r() - 0.5) * 3.4, 0, (r() - 0.5) * 1.9); if (semGrains.every((o, j) => o.distanceTo(p) > semSizes[j] * 1.5) && !(p.x > 0.1 && p.z > 0.75)) semFines.push(p); }
-  const sem = grp(stub, ...halos, barM,
+  for (let i = 0; i < 600 && semFines.length < 155; i++) { const p = v((r() - 0.5) * 8, 0, (r() - 0.5) * 2.1); if (semGrains.every((o, j) => o.distanceTo(p) > semSizes[j] * 1.5)) semFines.push(p); }
+  const sem = grp(stub, ...shadows(semGrains, semSizes),
     ...scatter(blocks, semM, semGrains.length, (i, m) => { const k = semSizes[i]; m.compose(semGrains[i].clone().setY(k * 0.6), rot(), S(k)); }),
     ...scatter(shards, semM, semFines.length, (i, m) => { const k = 0.02 + r() * 0.035; m.compose(semFines[i].clone().setY(k * 0.4), rot(), S(k)); }));
-  stages.push({ group: sem, cam: [0, 4.0, 0.1201], tgt: [0, 0, 0.12], fov: 30, tick: (t) => { semM.uniforms.uScan.value = -1.1 + ((t * 0.35) % 1) * 2.2; } });
+  stages.push({ group: sem, cam: [0, 4.0, 0.1201], tgt: [0, 0, 0.12], fov: 30, tick: (t) => { semM.uniforms.uScan.value = drive.reduced ? -2 : -1.2 + ((t * 0.25) % 1) * 2.4; } });
 
   return stages;
 }
@@ -479,7 +487,8 @@ export function BatchRenderer() {
     const w = box.width, h = box.height;
     bcam.aspect = w / h;
     // the phone strip is much wider than tall: move in so the batch fills its height
-    if (bcam.aspect > 2.2) bcam.position.sub(tgt).multiplyScalar(0.7).add(tgt);
+    if (stage >= 6) bcam.position.sub(tgt).multiplyScalar(Math.min(1, 4 / bcam.aspect)).add(tgt);
+    else if (bcam.aspect > 2.2) bcam.position.sub(tgt).multiplyScalar(0.7).add(tgt);
     bcam.updateProjectionMatrix();
     backdrop.visible = !!cur.backdrop;
     if (backdrop.visible) {

@@ -58,3 +58,26 @@ html.embed .explore-bar { top: 16px; }
   .story section[data-scene] { padding-bottom: 62px; }
   header .btn { padding: 0 9px; font-size: 12px; }
 }
+
+
+/* Keep the microscope reticle and captions in screen space at every aspect ratio. */
+.batch-view:is([data-batch="6"], [data-batch="7"]) {
+  border: 0;
+  box-shadow: inset 0 0 32px rgb(4 10 20 / 42%);
+}
+.batch-view[data-batch="6"]::after {
+  content: ""; position: absolute; inset: 0; margin: auto;
+  height: 36%; aspect-ratio: 1; border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 65%);
+  outline: 1px solid rgb(20 33 52 / 28%);
+}
+.batch-view:is([data-batch="6"], [data-batch="7"]) .batch-cap {
+  inset: auto 0 0; padding: 18px 14px 10px;
+  background: linear-gradient(transparent, rgb(5 12 22 / 90%));
+  font-weight: 600; letter-spacing: .02em;
+}
+@media (max-width: 1023px) {
+  .batch-view:is([data-batch="6"], [data-batch="7"]) {
+    aspect-ratio: auto; height: clamp(90px, 18svh, 160px); max-height: none;
+  }
+}

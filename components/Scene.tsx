@@ -10,6 +10,7 @@ import { BAY_X, AISLE_Z } from '@/lib/content';
 import { drive, useUI } from '@/lib/state';
 import { BatchRenderer } from './Batch';
 import { FloorLogo } from './FloorLogo';
+import { LabDisplays } from './LabDisplays';
 import { applySurface } from '@/lib/surfaces';
 
 /** DOM pins (explore mode) register here; the render loop positions them. */
@@ -24,7 +25,14 @@ function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3;
   if (i >= 8) return portrait ? { pos: V(24, 30, 42), tgt: V(2, 0, -1) } : { pos: V(30, 15, 24), tgt: V(-3, 0.5, -1.5) };
   const x = BAY_X[i - 1];
   if (i === 5) return { pos: V(x, 6, portrait ? 20 : 15), tgt: V(x - (wide ? 2.8 : 0), 0.6, -1.5) };
-  if (i === 6 || i === 7) return { pos: V(x, 2.55, portrait ? 3.5 : 1.25), tgt: V(x - (wide ? 0.85 : 0), 1.05, -3.75) };
+  // The microscope is at the rear bench. The SEM is 2.6 m closer to the aisle.
+  // Keep both above the mobile panel, and to the right of the desktop card.
+  if (i === 6) return wide
+    ? { pos: V(18.55, 2.34, 0.05), tgt: V(18.4, 1.03, -3.8) }
+    : { pos: V(19.25, 2.55, portrait ? 1 : 2), tgt: V(19.25, portrait ? -0.55 : 0, -3.75) };
+  if (i === 7) return wide
+    ? { pos: V(21.35, 2.88, 3.47), tgt: V(21.48, 1.02, -1.65) }
+    : { pos: V(21.6, 2.85, portrait ? 3.8 : 4.3), tgt: V(22.6, portrait ? -0.95 : -0.12, -1.5) };
   if (portrait) return { pos: V(x + 0.6, 5.2, 13.5), tgt: V(x, 0.3, -1.6) };
   return wide ? { pos: V(x + 1.2, 3.9, 9.3), tgt: V(x - 1.9, 0.75, -1.3) } : { pos: V(x + 0.6, 4.1, 10.5), tgt: V(x, 0.6, -1.4) };
 }
@@ -136,7 +144,7 @@ function Director() {
   useEffect(() => {
     if (mode !== 'explore' || focus < 0 || !ctl.current) return;
     const portrait = cam.aspect < 0.8;
-    tween.current = { from: { pos: cam.position.clone(), tgt: ctl.current.target.clone() }, to: key(focus + 1, false, portrait), t0: performance.now() / 1000, dur: drive.reduced ? 0.01 : 1.3 };
+    tween.current = { from: { pos: cam.position.clone(), tgt: ctl.current.target.clone() }, to: key(focus + 1, focus >= 5 && drive.wide, portrait), t0: performance.now() / 1000, dur: drive.reduced ? 0.01 : 1.3 };
     ctl.current.enabled = false;
   }, [focus, mode, cam]);
 
@@ -144,7 +152,10 @@ function Director() {
     const dt = Math.min(dtRaw, 1 / 8);
     // shadows every other frame: nothing on the floor moves fast enough to show the difference
     gl.shadowMap.autoUpdate = false;
-    if (frame.current++ % 2 === 0) gl.shadowMap.needsUpdate = true;
+    // At either stationary QC bench only the inset is animated in view.
+    const atBench = mode === 'scroll' && drive.p >= 5.99 && drive.p <= 7.01 &&
+      Math.abs(drive.p - drive.pRaw) < 0.001;
+    if (frame.current++ % (atBench ? 12 : 2) === 0) gl.shadowMap.needsUpdate = true;
     drive.p = drive.reduced ? drive.pRaw : drive.p + (drive.pRaw - drive.p) * (1 - Math.exp(-dt * 5));
     const portrait = cam.aspect < 0.8;
     const fov = portrait ? 56 : 38;
@@ -186,10 +197,16 @@ function Director() {
       let bx = BAY_X[0], best = Infinity;
       for (const x of BAY_X) { const d = Math.abs(x - tgt.current.x - (ui.mode === 'scroll' && drive.wide ? 1.9 : 0)); if (d < best) { best = d; bx = x; } }
       const p = Math.max(0, Math.min(8, drive.p));
+      // Follow the selected bench continuously rather than snapping to the nearest aisle.
+      if (ui.mode === 'scroll' && p >= 5 && p <= 7) {
+        const i = Math.min(6, Math.floor(p));
+        bx = THREE.MathUtils.lerp(BAY_X[i - 1], BAY_X[i], smooth(p - i));
+      }
       const ramp = (v: number) => Math.max(0, Math.min(1, v));
       const on = ui.mode === 'explore' ? (ui.focus >= 0 ? 1 : 0) : ramp((p - 0.4) * 2) * ramp((7.6 - p) * 2);
       sp.position.x += (bx - sp.position.x) * Math.min(1, dt * 4);
-      sp.target.position.set(sp.position.x, 0, -1.5);
+      const lab = ui.mode === 'scroll' ? Math.max(0, 1 - Math.abs(6 - p)) : Number(ui.focus === 5);
+      sp.target.position.set(sp.position.x, 0.8 * lab, -1.5 - 2.3 * lab);
       sp.target.updateMatrixWorld();
       sp.intensity += (on * 60 - sp.intensity) * Math.min(1, dt * 3);
     }
@@ -272,6 +289,7 @@ export default function Scene() {
       <Lights />
       <Suspense fallback={null}>
         <Plant />
+        <LabDisplays />
       </Suspense>
       <Director />
       <FrameMonitor />

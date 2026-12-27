@@ -111,7 +111,7 @@ function RouteBar() {
   if (mode !== 'scroll') return null;
   const go = (i: number) => {
     set({ touring: false });
-    document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ behavior: drive.reduced ? 'auto' : 'smooth' });
+    document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ block: 'center', behavior: drive.reduced ? 'auto' : 'smooth' });
   };
   return (
     <nav aria-label="Departments" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white">
@@ -166,7 +166,7 @@ function Explore() {
       ))}
       {d && (
         <section aria-live="polite" className="pointer-events-auto absolute right-5 bottom-5 left-5 md:right-auto md:bottom-8 md:left-8 md:w-[400px]">
-          <BatchSlot stage={focus === 5 ? 4 : focus + 1} />
+          <BatchSlot stage={focus + 1} />
           <div className="panel panel-under">
           <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(focus + 1)} / 07</p>
           <h2 className="font-heading mt-1 text-[24px] font-bold tracking-[-0.02em] text-ink">{d.name}</h2>
@@ -241,7 +241,7 @@ export default function Story() {
         {DEPARTMENTS.map((d, i) => (
           <section key={d.id} id={d.id} data-scene className="flex min-h-[100svh] items-end px-5 pb-[84px] md:px-8 lg:min-h-[135svh] lg:items-center lg:pb-0">
             <article className="w-full max-w-[440px]">
-              <BatchSlot stage={i === 5 ? 4 : i + 1} />
+              <BatchSlot stage={i + 1} />
               <div className="panel panel-under">
               <p className="font-heading text-[13px] font-semibold text-navy tabular-nums">{two(i + 1)} / 07</p>
               <h2 className="font-heading mt-1 text-[clamp(1.6rem,1.2rem+1.4vw,2.25rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{d.name}</h2>
