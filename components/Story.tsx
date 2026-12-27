@@ -17,12 +17,10 @@ function useTour() {
     if (!touring) return;
     const stops = () => [...document.querySelectorAll<HTMLElement>('[data-scene]')].map((el) =>
       Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, el.offsetTop + el.offsetHeight / 2 - innerHeight / 2)));
-    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const ease = (t: number) => t * t * (3 - 2 * t);
     const to = (y: number) => window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
     let raf = 0, timer = 0, alive = true;
-    // trackpad momentum from before the tour started keeps sending wheel events for a moment: ignore those
-    const started = performance.now();
-    const stop = () => { if (alive && performance.now() - started > 1500) set({ touring: false }); };
+    const stop = () => { if (alive) set({ touring: false }); };
     const move = (i: number) => {
       const ys = stops();
       if (i >= ys.length) { stop(); return; }
@@ -77,9 +75,41 @@ function useAutoplay() {
 function RouteBar() {
   const scene = useUI((s) => s.scene);
   const set = useUI((s) => s.set);
+  const animation = useRef(0);
+  const cancel = () => {
+    cancelAnimationFrame(animation.current);
+    drive.guided = false;
+  };
+  useEffect(() => {
+    const events = ['wheel', 'touchstart', 'keydown', 'resize'];
+    events.forEach((name) => window.addEventListener(name, cancel, { passive: true }));
+    return () => {
+      cancel();
+      events.forEach((name) => window.removeEventListener(name, cancel));
+    };
+  }, []);
   const go = (i: number) => {
     set({ touring: false });
-    document.getElementById(DEPARTMENTS[i].id)?.scrollIntoView({ block: 'center', behavior: drive.reduced ? 'auto' : 'smooth' });
+    cancel();
+    const el = document.getElementById(DEPARTMENTS[i].id);
+    if (!el) return;
+    if (drive.reduced || i < 4 || drive.pRaw < 4.9) {
+      el.scrollIntoView({ block: 'center', behavior: drive.reduced ? 'instant' : 'smooth' });
+      return;
+    }
+    const from = window.scrollY;
+    const distance = el.offsetTop + el.offsetHeight / 2 - innerHeight / 2 - from;
+    const duration = Math.min(2300, 1450 * Math.abs(i + 1 - drive.pRaw));
+    if (duration < 60) { el.scrollIntoView({ block: 'center', behavior: 'instant' }); return; }
+    const start = performance.now();
+    drive.guided = true;
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      window.scrollTo({ top: from + distance * t * t * (3 - 2 * t), behavior: 'instant' });
+      if (t < 1) animation.current = requestAnimationFrame(step);
+      else drive.guided = false;
+    };
+    animation.current = requestAnimationFrame(step);
   };
   return (
     <nav aria-label="Departments" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white">

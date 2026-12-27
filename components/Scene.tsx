@@ -37,6 +37,27 @@ function key(i: number, wide: boolean, portrait: boolean): { pos: THREE.Vector3;
   return wide ? { pos: V(x + 1.2, 3.9, 9.3), tgt: V(x - 1.9, 0.75, -1.3) } : { pos: V(x + 0.6, 4.1, 10.5), tgt: V(x, 0.6, -1.4) };
 }
 
+// Share a reversible camera path with manual scrolling, route buttons and autoplay.
+function frameBench(pos: THREE.Vector3, target: THREE.Vector3, i: number, f: number,
+  a: ReturnType<typeof key>, b: ReturnType<typeof key>) {
+  pos.lerpVectors(a.pos, b.pos, f);
+  target.lerpVectors(a.tgt, b.tgt, f);
+  if (i === 5) {
+    // Move across the aisle first. A straight diagonal points into the support
+    // at (17.5, 2.9). Close the remaining distance more slowly near the bench.
+    const u = 1 - f;
+    const corner = 20;
+    pos.x = u ** 3 * a.pos.x + 3 * u * f * corner + f ** 3 * b.pos.x;
+    const start = a.pos.z - a.tgt.z, end = b.pos.z - b.tgt.z;
+    pos.z = target.z + start * Math.pow(end / start, f);
+    target.x = pos.x + THREE.MathUtils.lerp(a.tgt.x - a.pos.x, b.tgt.x - b.pos.x, f);
+    pos.y += 0.42 * 4 * f * u;
+  } else if (i === 6) {
+    // Lift over the sample cabinet while moving out to the SEM console.
+    pos.y += 0.48 * 4 * f * (1 - f);
+  }
+}
+
 /** Where the batch tote stands for scene index i. */
 const toteX = (i: number) => (i <= 0 ? BAY_X[0] - 2.6 : i >= 8 ? BAY_X[6] + 2.6 : BAY_X[i - 1] + 0.9); // ends stay inside the hall (walls at ±25)
 
@@ -156,7 +177,12 @@ function Director() {
     const atBench = mode === 'scroll' && drive.p >= 5.99 && drive.p <= 7.01 &&
       Math.abs(drive.p - drive.pRaw) < 0.001;
     if (frame.current++ % (atBench ? 12 : 2) === 0) gl.shadowMap.needsUpdate = true;
-    drive.p = drive.reduced ? drive.pRaw : drive.p + (drive.pRaw - drive.p) * (1 - Math.exp(-dt * 5));
+    // Programmatic scroll is already animated. Damping it again makes the camera
+    // arrive after the new card. Keep damping for wheel and touch input.
+    const follow = drive.guided || useUI.getState().touring;
+    const rate = drive.pRaw >= 5 ? 9 : 5;
+    drive.p = drive.reduced || follow ? drive.pRaw :
+      THREE.MathUtils.damp(drive.p, drive.pRaw, rate, dt);
     const portrait = cam.aspect < 0.8;
     const fov = portrait ? 56 : 38;
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -165,10 +191,9 @@ function Director() {
       const p = Math.max(0, Math.min(8, drive.p));
       const i = Math.min(7, Math.floor(p)); const f = smooth(p - i);
       const a = key(i, drive.wide, portrait), b = key(i + 1, drive.wide, portrait);
-      cam.position.lerpVectors(a.pos, b.pos, f);
-      tgt.current.lerpVectors(a.tgt, b.tgt, f);
+      frameBench(cam.position, tgt.current, i, f, a, b);
       cam.lookAt(tgt.current);
-      const s = Math.round(p);
+      const s = Math.round(drive.pRaw);
       if (s !== ui.scene) ui.set({ scene: s });
     } else {
       const c = ctl.current!;

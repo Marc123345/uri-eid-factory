@@ -2,7 +2,9 @@
 import { create } from 'zustand';
 
 export const drive = {
-  /** scroll position as a scene index: 0 hero, 1..7 departments, 8 closing */
+  /** True while a department button drives a timed scroll. */
+  guided: false,
+  /** Scroll position from the introduction (0) through QC Micron (7). */
   pRaw: 0,
   p: 0,
   /** desktop layout leaves room for the text column on the left */
