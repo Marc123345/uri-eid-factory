@@ -2,6 +2,8 @@
 import { useState, useEffect, Component, type ReactNode } from 'react'
 import { DEPARTMENTS } from '@/lib/content'
 import Scene from './Scene'
+import MobileTour from './MobileTour'
+import { useUI, drive } from '@/lib/state'
 import Story from './Story'
 
 function Steps() {
@@ -34,14 +36,25 @@ class Guard extends Component<{ children: ReactNode }> {
 }
 
 export default function TourPlayer() {
+  const [mobile, setMobile] = useState(false)
   const [supported, setSupported] = useState<boolean | null>(null)
   useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px), (pointer: coarse) and (max-height: 600px)')
+    const sync = () => {
+      useUI.getState().set({ ready: false, touring: false })
+      drive.guided = false
+      setMobile(query.matches)
+    }
+    sync()
+    query.addEventListener('change', sync)
     try {
       const context = document.createElement('canvas').getContext('webgl2')
       setSupported(Boolean(context))
       context?.getExtension('WEBGL_lose_context')?.loseContext()
     } catch { setSupported(false) }
+    return () => query.removeEventListener('change', sync)
   }, [])
   if (supported === null) return <p role="status" className="p-8">Loading the E.I.D process floor…</p>
-  return supported ? <Guard><Scene /><Story /></Guard> : <Steps />
+  if (!supported) return <Steps />
+  return <Guard>{mobile ? <MobileTour onFailure={() => setSupported(false)} /> : <><Scene /><Story /></>}</Guard>
 }

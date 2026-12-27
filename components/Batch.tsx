@@ -413,7 +413,7 @@ function studioEnv(gl: THREE.WebGLRenderer) {
 
 // ------------------------------------------------------------------ renderer
 /** Takes over rendering: draws the main scene, then the batch into the active panel's rectangle. */
-export function BatchRenderer() {
+export function BatchRenderer({ sample }: { sample?: number }) {
   const { gl, scene, camera, size } = useThree();
   // stages and their scene are built together: React may run a memo twice (StrictMode) and keep one result,
   // and a group added to a second scene leaves the first, so they must never be built separately
@@ -450,13 +450,18 @@ export function BatchRenderer() {
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 1 / 8);
     gl.setScissorTest(false);
-    gl.render(scene, camera);
+    if (!sample) gl.render(scene, camera);
+    if (sample === 0) return;
 
     // On a phone the outgoing image can still be visible when the next
     // one enters at the bottom. Render both lab windows until one clears.
     const H = size.height;
     const visible: { stage: number; box: DOMRect }[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>('[data-batch]')) {
+    if (sample) {
+      // Draw into the exposed part of the canvas without resizing its buffer.
+      const exposed = gl.domElement.closest('.lab-window')?.clientHeight ?? H;
+      visible.push({ stage: sample, box: new DOMRect(0, 0, size.width, Math.min(H, exposed)) });
+    } else for (const el of document.querySelectorAll<HTMLElement>('[data-batch]')) {
       const box = el.getBoundingClientRect();
       if (box.width < 8 || box.height < 1 || box.bottom <= 0 || box.top >= H) continue;
       visible.push({ stage: Number(el.dataset.batch), box });
@@ -470,13 +475,13 @@ export function BatchRenderer() {
     const S = st.current;
     const stage = visible[0].stage;
     // Prepare the next bay's shader programs during the previous stop.
-    if (stage >= 4 && stage <= 6 && !warmed.current.has(stage + 1)) {
+    if (!sample && stage >= 4 && stage <= 6 && !warmed.current.has(stage + 1)) {
       warmed.current.add(stage + 1);
       void gl.compileAsync(stages[stage + 1].group, bcam, bscene).catch(() => {});
     }
     if (stage !== S.cur) { S.prev = S.cur; S.cur = stage; S.mix = 0; }
     S.mix = Math.min(1, S.mix + dt / 0.45);
-    S.spin += dt * 0.2;
+    if (!sample || !drive.reduced) S.spin += dt * 0.2;
     const e = S.mix * S.mix * (3 - 2 * S.mix);
     const t = state.clock.elapsedTime;
     for (const { stage, box } of visible) {
@@ -489,14 +494,15 @@ export function BatchRenderer() {
         const k = on ? e : 1 - e;
         g.group.scale.setScalar(g.spin ? 0.001 + k * 0.999 : 1);
         g.group.rotation.y = g.spin ? S.spin : 0;
-        if (on) g.tick?.(t, dt);
+        if (on) g.tick?.(sample && drive.reduced ? 0 : t, dt);
       });
       bcam.fov = cur.fov ?? 30;
       bcam.position.set(...cur.cam); tgt.set(...(cur.tgt ?? [0, 0, 0])); bcam.lookAt(tgt);
       const w = box.width, h = box.height;
       bcam.aspect = w / h;
       // the phone strip is much wider than tall: move in so the batch fills its height
-      if (stage >= 6) bcam.position.sub(tgt).multiplyScalar(Math.min(1, 4 / bcam.aspect)).add(tgt);
+      if (sample && stage <= 5 && bcam.aspect < 1.12) bcam.position.sub(tgt).multiplyScalar(1.12 / bcam.aspect).add(tgt);
+      else if (stage >= 6) bcam.position.sub(tgt).multiplyScalar(Math.min(1, 4 / bcam.aspect)).add(tgt);
       else if (bcam.aspect > 2.2) bcam.position.sub(tgt).multiplyScalar(0.7).add(tgt);
       bcam.updateProjectionMatrix();
       backdrop.visible = !!cur.backdrop;

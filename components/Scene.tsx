@@ -134,7 +134,21 @@ function Plant() {
   return <primitive object={gltf.scene} />;
 }
 
-function Director() {
+// The mobile camera is centred on the visible canvas, independent of drawer height.
+function labKey(i: number, aspect: number) {
+  const x = BAY_X[i - 1];
+  const narrow = Math.max(0, Math.min(1, (1.2 - aspect) / 0.55));
+  if (i === 6) return { pos: V(18.92, 2.15, -0.3 + narrow * 1.05), tgt: V(19.28, 1.04, -3.75) };
+  if (i === 7) return { pos: V(21.4, 2.6, 2.55 + narrow * 1.4), tgt: V(22.48, 1.05, -1.48) };
+  if (i === 5) return { pos: V(7.55, 5.65, 7.3 + narrow * 1.4), tgt: V(7.15, 1.28, -1.9) };
+  const offsets = [0, 0.95, -0.85, 0.9, -0.7];
+  const heights = [0, 3.75, 4.25, 4.1, 3.85];
+  return { pos: V(x + offsets[i], heights[i], 6.7 + narrow * 1.6), tgt: V(x, 1.2, -1.75) };
+}
+
+function Director({ step = 0 }: { step?: number }) {
+  const mobile = Boolean(step);
+  const travel = useRef({ from: step, to: step, elapsed: 2, duration: 1 });
   const { camera, gl } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
   const ctl = useRef<OrbitControls | null>(null);
@@ -147,12 +161,13 @@ function Director() {
   const frame = useRef(0);
 
   useEffect(() => {
+    if (mobile) return;
     const c = new OrbitControls(cam, gl.domElement);
     c.enableDamping = true; c.dampingFactor = 0.08; c.enabled = false;
     c.minDistance = 4; c.maxDistance = 48; c.maxPolarAngle = 1.42;
     ctl.current = c;
     return () => c.dispose();
-  }, [cam, gl]);
+  }, [cam, gl, mobile]);
 
   // entering explore: orbit around what the camera is looking at
   useEffect(() => {
@@ -176,21 +191,33 @@ function Director() {
     // At either stationary QC bench only the inset is animated in view.
     const atBench = mode === 'scroll' && drive.p >= 5.99 && drive.p <= 7.01 &&
       Math.abs(drive.p - drive.pRaw) < 0.001;
-    if (frame.current++ % (atBench ? 12 : 2) === 0) gl.shadowMap.needsUpdate = true;
+    if (frame.current++ % (step ? (atBench ? 30 : 8) : atBench ? 12 : 2) === 0) gl.shadowMap.needsUpdate = true;
     // Programmatic scroll is already animated. Damping it again makes the camera
     // arrive after the new card. Keep damping for wheel and touch input.
     const follow = drive.guided || useUI.getState().touring;
     const rate = drive.pRaw >= 5 ? 9 : 5;
-    drive.p = drive.reduced || follow ? drive.pRaw :
+    if (step) {
+      const move = travel.current;
+      if (move.to !== step) {
+        move.from = drive.p;
+        move.to = step;
+        move.elapsed = 0;
+        move.duration = Math.abs(step - move.from) > 2 ? 0 : (Math.max(step, move.from) > 5 ? 1.45 : 1.18);
+      }
+      move.elapsed += Math.min(dt, 0.065);
+      const u = drive.reduced || !move.duration ? 1 : Math.min(1, move.elapsed / move.duration);
+      drive.p = drive.pRaw = THREE.MathUtils.lerp(move.from, move.to, u);
+    } else drive.p = drive.reduced || follow ? drive.pRaw :
       THREE.MathUtils.damp(drive.p, drive.pRaw, rate, dt);
     const portrait = cam.aspect < 0.8;
-    const fov = portrait ? 56 : 38;
+    const fov = step ? THREE.MathUtils.clamp(2 * Math.atan(0.38 / cam.aspect) * 180 / Math.PI, 40, 72) : portrait ? 56 : 38;
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     const ui = useUI.getState();
     if (ui.mode === 'scroll') {
       const p = Math.max(0, Math.min(8, drive.p));
-      const i = Math.min(7, Math.floor(p)); const f = smooth(p - i);
-      const a = key(i, drive.wide, portrait), b = key(i + 1, drive.wide, portrait);
+      const i = Math.min(step ? 6 : 7, Math.floor(p)); const f = smooth(p - i);
+      const a = step ? labKey(i, cam.aspect) : key(i, drive.wide, portrait);
+      const b = step ? labKey(i + 1, cam.aspect) : key(i + 1, drive.wide, portrait);
       frameBench(cam.position, tgt.current, i, f, a, b);
       cam.lookAt(tgt.current);
       const s = Math.round(drive.pRaw);
@@ -223,7 +250,7 @@ function Director() {
       for (const x of BAY_X) { const d = Math.abs(x - tgt.current.x - (ui.mode === 'scroll' && drive.wide ? 1.9 : 0)); if (d < best) { best = d; bx = x; } }
       const p = Math.max(0, Math.min(8, drive.p));
       // Follow the selected bench continuously rather than snapping to the nearest aisle.
-      if (ui.mode === 'scroll' && p >= 5 && p <= 7) {
+      if (ui.mode === 'scroll' && p >= (step ? 1 : 5) && p <= 7) {
         const i = Math.min(6, Math.floor(p));
         bx = THREE.MathUtils.lerp(BAY_X[i - 1], BAY_X[i], smooth(p - i));
       }
@@ -262,7 +289,7 @@ function FrameMonitor() {
   return null;
 }
 
-function Lights() {
+function Lights({ mobile }: { mobile: boolean }) {
   const { gl, scene } = useThree();
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl);
@@ -279,7 +306,7 @@ function Lights() {
         position={[-14, 24, 16]}
         intensity={2.9}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={mobile ? [1024, 1024] : [2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-camera-left={-34}
@@ -301,24 +328,31 @@ const TOUCH = isBrowser && window.matchMedia('(pointer: coarse)').matches;
 const AA = DPR < 1.5;
 const DPR_MAX = TOUCH ? 1.5 : 1.75;
 
-export default function Scene() {
+interface SceneProps { mobileStep?: number; sample?: number; samplesLoaded?: boolean; onFailure?: () => void }
+export default function Scene({ mobileStep, sample, samplesLoaded, onFailure }: SceneProps) {
+  const mobile = Boolean(mobileStep);
   return (
     <Canvas
-      className="!fixed inset-0"
+      className={mobile ? '!absolute inset-0' : '!fixed inset-0'}
       shadows
-      dpr={[1, DPR_MAX]}
+      dpr={[1, mobile ? 1.25 : DPR_MAX]}
       camera={{ fov: 38, near: 0.5, far: 140, position: [-31, 16, 25] }}
-      gl={{ antialias: AA, powerPreference: 'high-performance', stencil: false }}
-      onCreated={({ gl }) => { (window as unknown as { __gl: THREE.WebGLRenderer }).__gl = gl; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
+      gl={{ antialias: !mobile && AA, powerPreference: 'high-performance', stencil: false }}
+      onCreated={({ gl }) => {
+        if (onFailure) gl.domElement.addEventListener('webglcontextlost', onFailure, { once: true });
+        (window as unknown as { __gl: THREE.WebGLRenderer }).__gl = gl;
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.05;
+      }}
     >
-      <Lights />
+      <Lights mobile={mobile} />
       <Suspense fallback={null}>
         <Plant />
         <LabDisplays />
       </Suspense>
-      <Director />
+      <Director step={mobileStep} />
       <FrameMonitor />
-      <BatchRenderer />
+      {(!mobile || samplesLoaded) && <BatchRenderer sample={sample} />}
       <FloorLogo />
     </Canvas>
   );
