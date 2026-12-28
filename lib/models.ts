@@ -6,8 +6,8 @@ export type ModelName = keyof typeof versions;
 /** Versioned URL of the raw GLB; the loader fetches the `.gz` sibling where DecompressionStream exists. */
 export const modelUrl = (name: ModelName) => `/models/${name}.glb?v=${versions[name]}`;
 /** The URL actually requested for a model (gzip copy when the browser can inflate it). */
-export const fetchUrl = (url: string) => {
-  if (typeof DecompressionStream === 'undefined') return url;
+export const gzUrl = (url: string) => {
   const [path, q] = url.split('?');
   return `${path}.gz${q ? `?${q}` : ''}`;
 };
+export const fetchUrl = (url: string) => (typeof DecompressionStream === 'undefined' ? url : gzUrl(url));

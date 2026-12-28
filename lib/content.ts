@@ -44,7 +44,7 @@ export const DEPARTMENTS: Department[] = [
   {
     id: 'qc-micron',
     name: 'QC Micron',
-    body: 'Micron grades are stringently tested by Malvern particle size distribution (PSD) and SEM.',
+    body: 'Micron grades are stringently tested by Malvern and Elzone particle size distribution (PSD) and SEM.',
     bay: 'Particle size analyser and scanning electron microscope',
   },
 ];

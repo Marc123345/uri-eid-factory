@@ -16,7 +16,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const BATCH_CAPTIONS = [
   'Rough diamond before crushing',
-  'Crushed grit, shaped in the tumblers',
+  'Crushed grit, in the crushing process',
   'Grit after chemical cleaning',
   'Nickel-coated grit',
   'Grit retained on a test sieve',
